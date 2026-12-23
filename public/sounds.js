@@ -117,8 +117,8 @@
     suriStrike: () => layer([air(1.05, [[0, 350], [0.12, 1200], [0.5, 620], [1, 220]], burst, { q: 0.6, flutter: 22 }), 0, 1.6], [bass(0.45, 125, 42), 0, 1], [crunch(0.8, 18, 1300), 0.08, 0.5]),
     thorCall: () => layer([air(0.8, [[0, 140], [1, 520]], swell, { flutter: 18 }), 0, 1.1], [bass(0.8, 46, 74, { fall: 2, fade: 0.6 }), 0, 0.6]),
     thorStrike: () => layer([bass(0.7, 100, 34, { fall: 5 }), 0, 1.2], [knock(0.14, 130, 460), 0, 1], [crunch(0.6, 40, 1500), 0.03, 1.1], [air(0.9, [[0, 700], [0.2, 420], [1, 140]], burst, { flutter: 14 }), 0, 1.1]),
-    bastionCall: () => layer([knock(0.12, 150, 520), 0, 0.9], [knock(0.12, 150, 520), 0.16, 1], [air(0.45, [[0, 300], [1, 900]], swell), 0.05, 0.6]), // twice on the rim of the shield
-    bastionStrike: () => layer([swish(0.3, 1500), 0, 1.2], [air(0.8, [[0, 420], [0.5, 900], [1, 380]], pass, { q: 1, flutter: 15 }), 0.02, 1.2], [bass(0.28, 135, 52), 0, 0.8]),
+    winterCall: () => layer([knock(0.12, 150, 520), 0, 0.9], [knock(0.12, 150, 520), 0.16, 1], [air(0.45, [[0, 300], [1, 900]], swell), 0.05, 0.6]), // twice on the rim of the shield
+    winterStrike: () => layer([swish(0.3, 1500), 0, 1.2], [air(0.8, [[0, 420], [0.5, 900], [1, 380]], pass, { q: 1, flutter: 15 }), 0.02, 1.2], [bass(0.28, 135, 52), 0, 0.8]),
     zap: () => layer([crunch(0.55, 46, 1700), 0, 1.4], [puff(0.2, [[0, 2100], [0.4, 900], [1, 260]], { kind: 0, fade: 4 }), 0, 1.3], [bass(0.35, 120, 44), 0, 0.9], [air(0.6, [[0, 600], [1, 240]], burst, { flutter: 30 }), 0.02, 0.9]), // lightning let go from the hand
     freeze: () => layer([crunch(0.5, 40, 2000), 0, 1.2], [knock(0.12, 200, 900), 0, 0.7]),
     thunder: () => layer([puff(0.35, [[0, 1900], [0.4, 700], [1, 200]], { kind: 0, fade: 3 }), 0, 1.3], [bass(0.9, 85, 32, { fall: 4 }), 0, 1.2], [air(1.5, [[0, 380], [1, 110]], burst, { flutter: 11 }), 0.03, 1.3]),

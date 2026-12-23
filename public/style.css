@@ -126,6 +126,7 @@ nav > button:hover::before, nav > button:focus-visible::before { transform: none
 .card::before { content: ""; position: absolute; inset: 3px; clip-path: var(--blade); background: linear-gradient(color-mix(in srgb, var(--c) 45%, #120a0b), #0a0708); }
 .card img { position: relative; width: 98px; height: 100px; object-fit: cover; display: block; clip-path: var(--blade); filter: saturate(.8) brightness(.82); transition: filter .12s, transform .12s; }
 .card span { position: absolute; inset: auto 3px 3px; padding: 18px 8px 4px 0; font-size: 17px; clip-path: polygon(4px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); background: linear-gradient(transparent, #0a0708f0 60%); }
+.card .long { font-size: 13px; padding-right: 7px; letter-spacing: -.01em; white-space: nowrap; }
 .card:hover img, .card.p1 img, .card.p2 img { filter: none; transform: scale(1.05); }
 .card:hover { transform: translateY(-4px); }
 .card:focus-visible { outline: none; background: var(--ember); }
@@ -142,6 +143,7 @@ nav > button:hover::before, nav > button:focus-visible::before { transform: none
 .info.right { left: auto; right: var(--edge, 0px); padding: 40px 44px 34px 50px; text-align: right; }
 .info.right::before { left: auto; right: 0; }
 .info h3 { font-size: 76px; }
+.info h3.long { font-size: 46px; white-space: nowrap; }
 .info p { color: var(--c); font-weight: 700; margin-bottom: 9px; filter: brightness(1.3); }
 .info p em { display: block; font-style: normal; font-weight: 600; font-size: 18px; color: var(--bone, #ece2d0); }
 .info.right .stat { margin-left: auto; }
@@ -210,6 +212,7 @@ kbd { display: inline-block; min-width: 30px; text-align: center; padding: 1px 8
 .touch #enter { font-size: 42px; }
 .touch #gateText { font-size: 84px; }
 .touch .card span { font-size: 21px; }
+.touch .card .long { font-size: 19px; line-height: .95; white-space: normal; }
 .touch .stat, .touch .info small { font-size: 21px; }
 .touch .info b { font-size: 24px; }
 .touch #lock { padding: 13px 30px 15px; }

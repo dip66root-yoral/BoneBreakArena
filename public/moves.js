@@ -153,7 +153,7 @@ const FORMS = [
   "thrust/snap cut/pommel snap/rise thrust/reverse lowcut/lowkick draw/halfmoon spincut/overhead riser farthrust/dashcut aircut aircleave scatter swordfire",          // Dr. Corvin: fences with a cane
   "thrust/buttend twirl/crescent halfmoon/kneeup thrust/skewer lowcut/sweep spincut/tornado twirl/overhead riser/flash farthrust/flykick aircut/airkick aircleave/airwheel pyre swordfire/spitfire", // Suri: a burning staff that never stops turning
   "cut/buttend rise/hookpull cleave/elbow shoulder/skewer lowcut/stomp overhead/cleave spincut/leapcut riser/uplift leapcut/dashcut aircut aircleave skyfall swordfire/heave", // Thor: an axe swung the way weather moves
-  "bash/rimshot cut/hook thunderclap/bashrise bash/pommel lowcut/lowkick overhead/thunderclap spincut/leapcut bashrise/riser leapcut/bodyslam airpunch/aircut airsmash discus throwfire", // Bastion: shield first, hammer after
+  "bash/rimshot cut/hook thunderclap/bashrise bash/pommel lowcut/lowkick overhead/thunderclap spincut/leapcut bashrise/riser leapcut/bodyslam airpunch/aircut airsmash discus throwfire", // Captain Winter: shield first, hammer after
 ].map(line => Object.fromEntries("l1 l2 l3 step low heavy heavy2 launch long airL airH special fire".split(" ").map((k, i) => [k, line.split(" ")[i].split("/")])));
 
 // ===== Turning the descriptions into angles =====

@@ -15,7 +15,7 @@
   const LEVEL = {
     slap: 3.6, slap2: 3.6, thump: 1.2, crunch: 3, wood: 3, whoosh: 0.12, huff: 0.75, grunt: 0.55, blade: 2.6, blunt: 2.4, breakguard: 1.1, land: 0.35,
     jinzoCall: 0.22, jinzoStrike: 0.6, morwenCall: 0.45, morwenStrike: 0.75, magnarrCall: 0.45, magnarrStrike: 1, nyxCall: 0.3, nyxStrike: 0.65, skadeCall: 0.25, skadeStrike: 0.6, motleyCall: 0.5, motleyStrike: 0.45,
-    adisaCall: 0.75, adisaStrike: 0.35, brakkaCall: 0.7, brakkaStrike: 1.05, corvinCall: 0.45, corvinStrike: 0.5, suriCall: 0.35, suriStrike: 0.85, thorCall: 0.6, thorStrike: 0.8, bastionCall: 0.7, bastionStrike: 0.6, zap: 0.75, freeze: 0.55, thunder: 1, boom: 1, fireball: 0.75,
+    adisaCall: 0.75, adisaStrike: 0.35, brakkaCall: 0.7, brakkaStrike: 1.05, corvinCall: 0.45, corvinStrike: 0.5, suriCall: 0.35, suriStrike: 0.85, thorCall: 0.6, thorStrike: 0.8, winterCall: 0.7, winterStrike: 0.6, zap: 0.75, freeze: 0.55, thunder: 1, boom: 1, fireball: 0.75,
     tick: 0.14, click: 1, back: 0.9, gong: 0.55, drums: 0.6, fight: 0.7, versus: 0.8, confirm: 0.85, sting: 0.6, drop: 0.9, ko: 1.9, kocall: 1.1,
   };
   // How much of each sound is heard in the temple's echo. Light hits, blocks and swings stay dry and tight.

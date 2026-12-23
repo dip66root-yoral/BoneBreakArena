@@ -128,7 +128,7 @@ const ENTRANCES = [
       if (during(t, 174, 192) || during(t, 194, 204) || during(t, 208, 212)) { const [x, y] = a.tip(70); for (let i = 0; i < 2; i++) a.bolt(a.x + (i ? 160 : -120), -700, x, y, 3); a.glow(x, y, 180, 1); } else if (during(t, 150, 236)) { const [x, y] = a.tip(62); a.glow(x, y, 70, 0.6); }
     },
   },
-  { // Bastion: walks up behind the shield while something pounds on it, plants it, sends it round the yard and catches it
+  { // Captain Winter: walks up behind the shield while something pounds on it, plants it, sends it round the yard and catches it
     call: 246, card: 92, camera: [[0, -230, -14, 1.75], [108, -10, -18, 2], [150, 20, -20, 1.75], [196, 110, -20, 1.4], [236, 10, -24, 1.8], [300, 60, -14, 1.6]],
     keys: [[0, { ...STAND, lean: 20, head: 2, yaw: 24, n: [-14, 70], f: [64, 108], w: 222, h: 0.9 }, { x: -360 }], [104, { ...STAND, lean: 20, head: 2, yaw: 24, n: [-14, 70], f: [64, 108], w: 222, h: 0.9 }, { x: -20, walk: true, ease: "line" }],
       [116, { lean: 8, yaw: 40, n: [90, 150], f: [50, 90], ...WIDE }, { x: -8 }], [123, { lean: 22, yaw: 20, n: [66, 70], f: [58, 98], ...WIDE, h: 0.78 }, { x: 0, ease: "in" }], [136, { lean: 6, yaw: 40, n: [90, 150], f: [50, 90], ...WIDE }], [143, { lean: 22, yaw: 20, n: [66, 70], f: [58, 98], ...WIDE, h: 0.78 }, { ease: "in" }],

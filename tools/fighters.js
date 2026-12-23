@@ -556,7 +556,7 @@ export const DESIGNS = [
       { at: "pelvis", x: -11, y: 4, z: 0, n: 8, step: 7.4, wide: 15, color: mat("#5d5650", "fur"), side: -1 },
     ],
   },
-  { // Shield Captain: a gate guard's plate in olive and brass, and a helm that has turned a few blades
+  { // Keeper of the Gate: a gate guard's plate in olive and brass, and a helm that has turned a few blades
     torso: 55, neck: 16, arm: 29, fore: 28, thigh: 44, shin: 43, sw: 21.5, hw: 9.2, m: 1.2, second: "#ffd35a",
     skin: mat("#a87d62", "skin", 0.5), glow: "#ffd76a", weapon: "thunderhammer",
     face: { iris: "#6b7f52", brows: mat("#4a3a2a", "fur", 0.95), jaw: 1.2, nose: 1.05, stubble: 0.8, ink: "#6b3a30", paint: "if(p.x>3.) ink=line(p.z-2.6-(p.y+1.)*.3,.24)*step(-5.,p.y)*step(p.y,-1.)*.8;" },
@@ -781,14 +781,14 @@ export function weaponMesh(kind, material) {
     sheet(s => { for (const [n, [x, y]] of [[5, 64], [14, 69], [17, 61.5], [27, 69], [28.5, 60], [38, 66], [30, 54], [26.5, 62.5], [18, 55], [14, 63], [5, 59.5]].entries()) n ? s.lineTo(x, y) : s.moveTo(x, y); }, volt, { depth: 5.4, bevel: 0.15 }); // the vein
     for (const z of [-1, 1]) put(horn([[-2, 66, 0], [-13, 70, z * 5], [-20, 80, z * 7]], 3, steelB, 14), steelB); // two spikes at the back, like a stag beetle's jaws
     put(new THREE.CylinderGeometry(4.8, 4.8, 28, 8), gold, 63); put(new THREE.ConeGeometry(3.4, 13, 8), steelB, 90);
-  } else if (kind === "thunderhammer") { // Bastion: a siege hammer with a storm shut inside its cage
+  } else if (kind === "thunderhammer") { // Captain Winter: a siege hammer with a storm shut inside its cage
     const brass = mat("#b08a42", "metal", 0.34, 0.85), storm = mat("#ffd76a", "glow", 0.35, 0, 1.7), dull = mat("#4b5148", "metal", 0.5, 0.75);
     rod(1.8, 2, -18, 54, wood); rod(2.5, 2.5, -13, 8, dark); for (const y of [-15, 10, 34]) ring(2.7, y, brass, 1); put(new THREE.SphereGeometry(3.4, 12, 10), brass, -20);
     const turn = [0, 0, Math.PI / 2]; put(new THREE.CylinderGeometry(6.4, 6.4, 16, 8), storm, 58, turn);
     for (const s of [-1, 1]) { put(new THREE.CylinderGeometry(s > 0 ? 11.5 : 9.6, s > 0 ? 9.6 : 11.5, 10, 8), dull, 58, turn, s * 13); put(new THREE.TorusGeometry(10.4, 1.2, 6, 8), brass, 58, [0, Math.PI / 2, 0], s * 8.4); put(new THREE.TorusGeometry(11.3, 1.1, 6, 8), brass, 58, [0, Math.PI / 2, 0], s * 17.6); put(new THREE.ConeGeometry(7, 5, 4), dull, 58, [0, 0, -s * Math.PI / 2], s * 20); }
     for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; put(new THREE.BoxGeometry(17, 2.2, 2.2), brass, 58 + Math.cos(a) * 8.6, null, 0, Math.sin(a) * 8.6); }
     put(new THREE.CylinderGeometry(4, 3, 6, 8), brass, 47); put(new THREE.ConeGeometry(2.8, 9, 6), brass, 73);
-  } else if (kind === "towershield") { // Bastion's other arm. Its face looks along +x: a long six-sided shield with a gate tower on it
+  } else if (kind === "towershield") { // Captain Winter's other arm. Its face looks along +x: a long six-sided shield with a gate tower on it
     const field = mat("#46503a", "metal", 0.5, 0.6), brass = mat("#b08a42", "metal", 0.34, 0.85), rust = mat("#6e2f1c", "metal", 0.6, 0.5);
     const face = (draw, m, x, depth, bevel = 0.6) => { const s = new THREE.Shape(); draw(s); const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1 }); const q = geo.attributes.position; for (let i = 0; i < q.count; i++) q.setZ(i, q.getZ(i) - (q.getX(i) / 25) ** 2 * 4.5); geo.computeVertexNormals(); geo.rotateY(Math.PI / 2); return put(geo, m, 0, null, x); };
     const six = (s, w, h, t) => { s.moveTo(0, h); s.lineTo(w * 0.5, h * 0.97); s.lineTo(w, t); s.lineTo(w * 0.86, -h * 0.3); s.lineTo(w * 0.4, -h * 0.78); s.lineTo(0, -h); s.lineTo(-w * 0.4, -h * 0.78); s.lineTo(-w * 0.86, -h * 0.3); s.lineTo(-w, t); s.lineTo(-w * 0.5, h * 0.97); s.closePath(); };

@@ -54,7 +54,7 @@
   const FIRE = {
     jinzo: { speed: 14 }, morwen: { speed: 13, dmg: 1.1, cool: 125 }, magnarr: { speed: 10.5, size: 38, dmg: 1.12, cool: 180 }, nyx: { speed: 17, size: 21, dmg: 0.9 }, skade: { speed: 13 },
     motley: { speed: 13.5 }, adisa: { speed: 15 }, brakka: { speed: 11.5, size: 34, dmg: 1.05, cool: 160 }, corvin: { speed: 12.5 }, suri: { speed: 15, size: 32, dmg: 1.08, cool: 115 },
-    thor: { speed: 16, size: 28, dmg: 1.04, cool: 150 }, bastion: { speed: 13, size: 25 },
+    thor: { speed: 16, size: 28, dmg: 1.04, cool: 150 }, winter: { speed: 13, size: 25 },
   };
   // reach = how far each hitbox extends from the fighter's middle.
   const CHARS = [
@@ -136,7 +136,7 @@
       sp: { startup: 20, active: 2, recover: 25, dmg: 148, stun: 36, block: 21, kb: 6, lift: 13, stop: 14, x1: 0, y0: 0, y1: 0, shot: "storm" },
     },
     {
-      id: "bastion", name: "Bastion", title: "Shield Captain", style: "fist", hw: 30, h: 178, hp: 980,
+      id: "winter", name: "Captain Winter", title: "Keeper of the Gate", style: "fist", hw: 30, h: 178, hp: 980,
       speed: 4.7, jump: 16.5, power: 0.98, tempo: 1.05, stats: { speed: 3, power: 3, range: 4 },
       arm: "Shield and thunder hammer", special: "Homeward Shield", specialInfo: "Flies out, breaks any fire, and comes back",
       reach: { l1: 112, l2: 122, low: 116, heavy: 146, launch: 112, airL: 110, airH: 124 },
@@ -681,7 +681,7 @@
   ];
 
   // How close each fighter wants to be before using their special.
-  const sensible = { jinzo: 330, morwen: 900, magnarr: 420, nyx: 900, skade: 560, motley: 520, adisa: 900, brakka: 360, corvin: 260, suri: 130, thor: 560, bastion: 480 };
+  const sensible = { jinzo: 330, morwen: 900, magnarr: 420, nyx: 900, skade: 560, motley: 520, adisa: 900, brakka: 360, corvin: 260, suri: 130, thor: 560, winter: 480 };
 
   function createAI(level) {
     const L = AI_LEVELS[level] || AI_LEVELS[1];

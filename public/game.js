@@ -708,7 +708,7 @@ function zigzag(x0, y0, x1, y1, color, width, wild = 0.16) {
   ctx.globalAlpha = 1;
 }
 
-// Bastion's shield seen flat, for when it flies: drawn once
+// Captain Winter's shield seen flat, for when it flies: drawn once
 let shieldArt = null;
 function shieldPicture() {
   if (shieldArt) return shieldArt;
@@ -902,6 +902,11 @@ function drawBoxes(s) {
   for (const p of s.shots) { const b = Sim.shotBox(p); if (b) rect(b, "#ff4438"); }
 }
 
+// Sets the lettering for a fighter's name: large, or as large as fits when the name is long.
+function nameFont(ctx, name, size, room = 530) {
+  ctx.font = `700 ${size}px ${DISPLAY}`;
+  const wide = ctx.measureText(name).width; if (wide > room) ctx.font = `700 ${Math.floor(size * room / wide)}px ${DISPLAY}`;
+}
 // Two fighters, face to face, before round one.
 const slide = t => 1 - Math.pow(1 - clamp(t, 0, 1), 4);
 function drawVersus(s) {
@@ -920,7 +925,7 @@ function drawVersus(s) {
   for (let i = 0; i < 2; i++) {
     const c = CHARS[s.f[i].char], side = OX - Math.max(EDGE, OX * 0.35), x = i ? 1220 + side + (1 - inn) * 500 : 60 - side - (1 - inn) * 500;
     ctx.textAlign = i ? "right" : "left"; ctx.shadowColor = "#000"; ctx.shadowBlur = 20;
-    ctx.font = `700 118px ${DISPLAY}`; ctx.fillStyle = emberText(ctx, (i ? 604 : 176) - 80, 90); ctx.fillText(c.name, x, i ? 604 : 176);
+    nameFont(ctx, c.name, 118); ctx.fillStyle = emberText(ctx, (i ? 604 : 176) - 80, 90); ctx.fillText(c.name, x, i ? 604 : 176);
     ctx.fillStyle = views[i].look.glow; ctx.font = `700 27px ${BODY}`; ctx.fillText(c.title, x + (i ? -4 : 4), i ? 638 : 210);
     if (game.label[i]) { ctx.fillStyle = "#e4d6c2"; ctx.font = `500 ${thumbs.on ? 26 : 21}px ${BODY}`; ctx.fillText(game.label[i], x + (i ? -4 : 4), i ? 504 : 88); }
     ctx.shadowBlur = 0;
@@ -1072,7 +1077,8 @@ function calling(s) {
     if (s.pt > KO_CALL && s.pt < 118) [text, t] = [timeUp ? "Time" : s.winner < 0 ? "Double K.O." : "K.O.", (s.pt - KO_CALL) / 6];
     else if (s.pt >= 118) [text, t] = [s.winner < 0 ? "Draw" : `${CHARS[s.f[s.winner].char].name} wins`, (s.pt - 118) / 12];
   }
-  return text && { text, t: clamp(t, 0, 1), y: OY + (s.phase === "ko" && s.pt >= 118 ? 572 : 280), size: text.length > 12 ? 128 : text.length > 8 ? 160 : 210 };
+  // The winner's name goes low, but above the fighters on phones, where the buttons are
+  return text && { text, t: clamp(t, 0, 1), y: OY + (s.phase === "ko" && s.pt >= 118 ? (thumbs.on ? 262 : 572) : 280), size: text.length > 12 ? 128 : text.length > 8 ? 160 : 210 };
 }
 function announce(s) {
   const now = calling(s); if (!now) return; const { text, t, y, size } = now;
@@ -1247,7 +1253,7 @@ function nameCard(s, who) {
   ctx.save(); ctx.textBaseline = "alphabetic"; ctx.textAlign = who ? "right" : "left";
   if (k > 0) {
     ctx.globalAlpha = k; ctx.shadowColor = "#000"; ctx.shadowBlur = 16;
-    ctx.font = `700 108px ${DISPLAY}`; ctx.fillStyle = emberText(ctx, H - 190, 82); ctx.fillText(c.name, x + out, H - 118);
+    nameFont(ctx, c.name, 108); ctx.fillStyle = emberText(ctx, H - 190, 82); ctx.fillText(c.name, x + out, H - 118);
     ctx.fillStyle = views[who].look.glow; ctx.font = `700 25px ${BODY}`; ctx.fillText(c.title, x + out + (who ? -3 : 3), H - 84);
   }
   ctx.globalAlpha = 0.85; ctx.shadowBlur = 0; ctx.fillStyle = "#e0d2be"; ctx.font = `500 ${thumbs.on ? 26 : 18}px ${BODY}`; ctx.textAlign = "center"; ctx.fillText(thumbs.on ? "Tap to skip" : "Press an attack button, Enter or click to skip", W / 2, H - 20);
@@ -1482,7 +1488,7 @@ function drawCards() {
     el.hidden = i === 1 && !second;
     el.classList.toggle("locked", pick.locked[i]);
     el.style.setProperty("--c", LOOKS[pick.chars[i]].card);
-    el.innerHTML = `<h3>${c.name}</h3><p>${c.title}<em>${c.arm}</em></p>` + ["speed", "power", "range"].map(s => `<span class="stat">${s[0].toUpperCase() + s.slice(1)}<i style="--v:${c.stats[s]}"></i></span>`).join("") + `<b>${c.special}</b><small>${c.specialInfo}</small>`;
+    el.innerHTML = `<h3${c.name.length > 10 ? ' class="long"' : ""}>${c.name}</h3><p>${c.title}<em>${c.arm}</em></p>` + ["speed", "power", "range"].map(s => `<span class="stat">${s[0].toUpperCase() + s.slice(1)}<i style="--v:${c.stats[s]}"></i></span>`).join("") + `<b>${c.special}</b><small>${c.specialInfo}</small>`;
     if (second || i === 0) world3d.hurry(pick.chars[i]);
   }
 }
@@ -1491,7 +1497,7 @@ CHARS.forEach((c, i) => {
   const el = document.createElement("button");
   el.className = "card";
   el.style.setProperty("--c", LOOKS[i].card);
-  el.innerHTML = `<img src="portraits/${c.id}.webp" alt="" draggable="false"><span>${c.name}</span><i class="badge one">P1</i><i class="badge two">P2</i>`;
+  el.innerHTML = `<img src="portraits/${c.id}.webp" alt="" draggable="false"><span${c.name.length > 10 ? ' class="long"' : ""}>${c.name}</span><i class="badge one">P1</i><i class="badge two">P2</i>`;
   el.setAttribute("aria-label", `${c.name}, ${c.title}`);
   el.addEventListener("mouseenter", () => { if (!thumbs.on && screen === "select" && !el.disabled) { choose(i, false); audio.play("tick"); } });
   el.addEventListener("click", () => { if (screen === "select") choose(i, !thumbs.on || pick.chars[mySlot()] === i); });
