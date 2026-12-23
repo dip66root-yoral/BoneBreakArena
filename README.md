@@ -1,6 +1,6 @@
 # Bonebreak Arena
 
-An original dark martial arts 1v1 fighting game for the browser: ten 3D fighters, a moonlit temple courtyard and online play.
+An original dark martial arts 1v1 fighting game for the browser: ten 3D fighters, a moonlit temple courtyard and online play. Made by Dip.
 
 ## Run it
 
@@ -58,6 +58,8 @@ Alone or online, either set works. Gamepads work too. Esc pauses, M mutes, B sho
 - Full combo: light, light, light, heavy, heavy. Special also works after the first heavy
 - Long attack: forward + heavy
 - Stepping strike: forward + light
+- Dodge: tap back twice. Hits miss you for the first moment of it
+- Rush: tap forward twice, then attack out of it
 - Skip a fighter's entrance: any attack button, Enter or a click
 - Low sweep: down + light
 - Launcher: down + heavy, then jump and hit them in the air
@@ -70,6 +72,7 @@ Alone or online, either set works. Gamepads work too. Esc pauses, M mutes, B sho
 | `server.js` | Serves the game, pairs players, and referees online fights |
 | `public/sim.js` | The rules: fighters, moves, damage, rounds, computer opponent. Shared by the browser and the server |
 | `public/moves.js` | How every attack looks: wind-up, hit and follow-through, and which fighter uses which |
+| `public/acting.js` | Everything that is not an attack: dodges, hit reactions, falls, getting up, idle habits and win poses |
 | `public/entrances.js` | The five-second entrance of each fighter |
 | `public/fighters.js` | Loads the fighter models, colors them and moves them |
 | `public/stage.js` | The 3D courtyard, the camera and the automatic graphics quality |

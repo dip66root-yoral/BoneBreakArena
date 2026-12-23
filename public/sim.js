@@ -18,6 +18,7 @@
   const SPECIAL_COST = 50, MAX_METER = 100, MAX_GUARD = 100;
   const BOLT_DELAY = 26; // warning time before lightning lands
   const INTRO_TICKS = 78, VERSUS_TICKS = 96, ENTRANCE_TICKS = 300, KO_SLOW_TICKS = 100, KO_TICKS = 200, SLOW_MO = 0.25;
+  const DASH_TICKS = 20, TAP_TICKS = 14; // how long a dodge or dash lasts, and how quickly the second tap must follow
 
   // One input is a small number: each button is one bit.
   const IN = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, LIGHT: 16, HEAVY: 32, SPECIAL: 64 };
@@ -139,6 +140,7 @@
       combo: 0, comboDmg: 0, // hits taken in the current combo
       launched: false, aired: false, fired: false,
       prev: 0, buf: 0, bufT: 0, wins: 0,
+      tap: 0, tapT: 0, wish: 0, wishT: 0, dash: 0, // tapping a direction twice: 1 dashes in, -1 dodges back
     };
   }
 
@@ -218,7 +220,12 @@
 
     // Remember a button press for a few frames so slightly early presses still count.
     for (let i = 0; i < 2; i++) {
-      const f = s.f[i], pressed = inputs[i] & ~f.prev & ATTACK_BITS;
+      const f = s.f[i], pressed = inputs[i] & ~f.prev & ATTACK_BITS, tapped = inputs[i] & ~f.prev & (IN.LEFT | IN.RIGHT);
+      if (!s.freeze) { if (f.tapT > 0) f.tapT--; if (f.wishT > 0) f.wishT--; }
+      if (tapped === IN.LEFT || tapped === IN.RIGHT) {
+        if (f.tapT > 0 && f.tap === tapped) { f.wish = tapped; f.wishT = 6; f.tapT = 0; }
+        else { f.tap = tapped; f.tapT = TAP_TICKS; }
+      }
       f.prev = inputs[i];
       if (pressed) {
         f.buf = pressed & IN.SPECIAL ? IN.SPECIAL : pressed & IN.HEAVY ? IN.HEAVY : IN.LIGHT;
@@ -271,6 +278,13 @@
         if (i === s.winner && s.pt > KO_SLOW_TICKS + 15) setState(f, "win");
       } else if (tryAttack(s, i, input, events)) {
         // a move just started
+      } else if (f.wishT > 0) {
+        const way = f.wish === IN.RIGHT ? 1 : -1;
+        f.wishT = 0; f.dash = way === f.face ? 1 : -1;
+        setState(f, "dash");
+        f.vx = way * (c.speed * 0.9 + 5.2);
+        if (f.dash < 0) f.inv = Math.max(f.inv, 10); // a dodge slips through anything for its first moments
+        events.push({ k: "dash", key: `dash:${i}:${s.frame}`, i });
       } else if (input & IN.UP) {
         setState(f, "jump");
         f.vy = -c.jump; f.vx = dir * c.speed * 1.15; f.aired = false;
@@ -285,6 +299,9 @@
         f.vx = 0;
         if (f.st !== "idle") setState(f, "idle");
       }
+    } else if (f.st === "dash") {
+      if (f.t > 10) f.vx *= 0.76;
+      if (!(f.dash > 0 && f.t > 4 && tryAttack(s, i, input, events)) && f.t >= DASH_TICKS) { setState(f, "idle"); f.vx = 0; }
     } else if (f.st === "jump") {
       f.vx += dir * 0.18;
       const top = c.speed * 1.2;
@@ -619,14 +636,15 @@
 
   function createAI(level) {
     const L = AI_LEVELS[level] || AI_LEVELS[1];
-    let wait = 0, hold = 0, press = 0, gap = 0;
+    let wait = 0, hold = 0, press = 0, gap = 0, script = [];
     const tap = (bits, stance = 0) => { press = bits; hold = stance; gap = 5; };
     return function think(s, me) {
       const f = s.f[me], o = s.f[1 - me], c = CHARS[f.char];
-      if (s.phase !== "fight") { wait = hold = press = 0; return 0; }
+      if (s.phase !== "fight") { wait = hold = press = 0; script = []; return 0; }
       const toward = o.x > f.x ? IN.RIGHT : IN.LEFT, away = toward ^ 3;
       const dist = Math.abs(o.x - f.x), rnd = Math.random();
 
+      if (script.length) return script.shift();
       if (gap > 0) gap--;
       if (f.st === "attack" && f.contact === 1 && !gap && !press && rnd < L.combo * 0.4) {
         if (f.move === "l1" || f.move === "low") tap(IN.LIGHT);
@@ -647,6 +665,7 @@
         const danger = om && (om.special || dist < om.x1 + 60) && o.t < om.startup + om.active;
         if ((danger || shot) && rnd < L.block) {
           if (shot && Math.random() < 0.4) hold = IN.UP | toward;
+          else if (Math.random() < 0.3) { script = [away, 0, away, 0]; hold = 0; }
           else { hold = IN.DOWN; wait = 20; }
         } else if (o.st === "down" || o.st === "getup" || o.inv > 0) {
           hold = dist < 170 ? away : dist > 240 ? toward : 0;
@@ -662,6 +681,7 @@
         else if (dist > c.reach.heavy + 40 && dist < c.reach.long + 130 && rnd < L.attack * 0.4) tap(IN.HEAVY, toward);
         else {
           const r = Math.random();
+          if (dist > 380 && r < 0.16) script = [toward, 0, toward, 0];
           hold = r < 0.72 ? toward : r < 0.86 ? toward | IN.UP : r < 0.95 ? away : 0;
         }
       }

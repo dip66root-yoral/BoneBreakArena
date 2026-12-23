@@ -47,7 +47,18 @@ const TECH = {
   leapsmash: { limb: "n", hop: 52, wind: { lean: -24, head: -12, yaw: 10, n: [186, 220], f: [180, 216], N: { a: [-10, -84] }, F: { a: [70, -34] } }, hit: { lean: 48, yaw: 0, n: [72, 60], f: [68, 56], ...SINK, F: 0.56 }, past: { lean: 66, yaw: 0, n: [24, 4], f: [22, 2], ...SINK, F: 0.56, h: 0.46 } },
   lowblow: { limb: "n", wind: { lean: 36, yaw: 60, n: [-10, 90], f: [60, 130], ...SINK }, hit: { lean: 48, head: -16, yaw: -24, n: [60, 66], f: [30, 110], ...SINK, F: 0.6 }, past: { lean: 50, head: -16, yaw: -36, n: [44, 40], f: [30, 110], ...SINK, F: 0.6 } },
 
+  chop: { limb: "n", wind: { lean: -10, yaw: 70, n: [168, 246], f: [80, 100], ...BACK }, hit: { lean: 26, yaw: -26, n: [86, 80], f: [20, 90], out: 26, ...LUNGE }, past: { lean: 34, yaw: -50, n: [44, 26], f: [10, 80], out: 20, ...LUNGE } },
+  palmrise: { limb: "n", wind: { lean: 22, yaw: 64, n: [-20, 64], f: [76, 116], N: -0.42, F: 0.4, h: 0.68 }, hit: { lean: 6, head: -10, yaw: -36, n: [116, 130], f: [0, 80], ...TALL }, past: { lean: -8, head: -18, yaw: -50, n: [140, 158], f: [-20, 60], ...TALL, h: 0.99 } },
+  club: { limb: "n", wind: { lean: 6, yaw: 84, n: [66, 130], f: [120, 176], out: 44, ...BACK }, hit: { lean: 24, yaw: -22, n: [90, 94], f: [80, 104], out: 40, ...DEEP }, past: { lean: 26, yaw: -78, n: [84, 130], f: [70, 130], out: 34, ...DEEP } }, // both arms swung together
+  bodyslam: { limb: "shoulder", plant: "", hop: 44, wind: { lean: 14, head: -14, yaw: 40, ...TUCK, n: [110, 140], f: [110, 140], out: 40 }, hit: { lean: 74, head: -36, yaw: 20, n: [120, 130], f: [110, 124], out: 50, ...TRAIL }, past: { lean: 84, head: -30, yaw: 14, n: [70, 60], f: [66, 56], out: 50, N: [-0.7, 0.14], F: 0.3, h: 0.44 } },
+
   // ----- Feet -----
+  kneeup: { limb: "knee", plant: "F", wind: { lean: -4, yaw: 40, N: { a: [-24, -86] }, F: 0.04, h: 0.92, n: [104, 100], f: [106, 102] }, hit: { lean: -12, head: -4, yaw: -34, N: { a: [110, 2] }, F: 0, h: 0.98, n: [46, 58], f: [50, 64] }, past: { lean: 4, yaw: -30, N: { a: [66, -16] }, F: 0, h: 0.95, n: [40, 80], f: [46, 90] } },
+  heelhook: { limb: "N", plant: "F", wind: { lean: -10, yaw: -50, N: { a: [76, 10] }, F: 0.04, h: 0.95, n: [40, 110], f: [80, 120] }, hit: { lean: -40, head: 22, yaw: 24, N: { a: [108, 106] }, F: 0, h: 0.97, n: [-40, 0], f: [80, 120], out: 36 }, past: { lean: -30, head: 14, yaw: 84, N: { a: [94, 10] }, F: 0, h: 0.96, n: [-46, 0], f: [70, 120], out: 44 } },
+  stomp: { limb: "N", plant: "F", wind: { lean: -18, head: 6, yaw: 0, N: { a: [126, 30] }, F: 0, h: 0.96, n: [60, 120], f: [70, 124] }, hit: { lean: 14, yaw: -10, N: { a: [66, 52] }, F: -0.06, h: 0.9, n: [-20, 40], f: [60, 110] }, past: { lean: 34, yaw: -14, N: 0.42, F: [-0.5, 0.08], h: 0.74, n: [-30, 30], f: [50, 110] } },
+  lowkick: { limb: "N", plant: "F", wind: { lean: 12, yaw: 66, N: { a: [0, -70] }, F: 0.12, h: 0.84, n: [50, 130] }, hit: { lean: -16, head: 10, yaw: -50, N: { a: [56, 58] }, F: 0.04, h: 0.84, n: [-40, 0], f: [70, 128] }, past: { lean: -8, head: 6, yaw: -82, N: { a: [48, 20] }, F: 0.04, h: 0.85, n: [-46, 0], f: [70, 126] } },
+  lowspin: { limb: "N", plant: "F", wind: { lean: 34, yaw: 50, N: { a: [10, -84] }, F: 0.2, h: 0.48, n: [30, 60], f: [40, 80], spin: -100 }, hit: { lean: 22, head: -10, yaw: -40, N: { a: [66, 68] }, F: 0.12, h: 0.46, n: [10, 20], f: [70, 110], spin: -342 }, past: { lean: 16, yaw: -70, N: { a: [58, 40] }, F: 0.12, h: 0.48, n: [-20, 10], f: [70, 120], spin: -388 }, end: -360 },
+  risekick: { limb: "F", plant: "", hop: 46, wind: { lean: 10, yaw: 30, N: { a: [96, -20] }, F: { a: [10, -80] }, n: [-20, 50], f: [100, 130] }, hit: { lean: -30, head: 10, yaw: 44, N: { a: [20, -80] }, F: { a: [104, 106] }, n: [40, 100], f: [-50, -10] }, past: { lean: -14, yaw: 40, N: { a: [10, -60] }, F: { a: [80, 40] }, n: [30, 100], f: [-40, 10] } },
   snap: { limb: "F", wind: { lean: 0, yaw: 40, F: { a: [98, -26] }, N: -0.1, h: 0.95 }, hit: { lean: -20, head: 6, yaw: 52, F: { a: [93, 94] }, N: -0.06, h: 0.96, n: [0, 96], f: [36, 90] }, past: { lean: -10, yaw: 48, F: { a: [88, 16] }, N: -0.06, h: 0.96 } },
   round: { limb: "N", plant: "F", wind: { lean: 8, yaw: 70, N: { a: [10, -74] }, F: 0.1, h: 0.93, n: [60, 134], f: [84, 118] }, hit: { lean: -36, head: 16, yaw: -58, N: { a: [95, 93] }, F: 0, h: 0.95, n: [-40, 4], f: [70, 134] }, past: { lean: -26, head: 10, yaw: -92, N: { a: [84, 54] }, F: 0, h: 0.95, n: [-50, 10], f: [70, 130] } },
   high: { limb: "N", plant: "F", wind: { lean: 4, yaw: 64, N: { a: [70, -60] }, F: 0.08, h: 0.94 }, hit: { lean: -50, head: 24, yaw: -62, N: { a: [126, 124] }, F: 0, h: 0.97, n: [-50, -14], f: [60, 130] }, past: { lean: -38, head: 16, yaw: -96, N: { a: [112, 84] }, F: 0, h: 0.96, n: [-50, 0], f: [66, 130] } },
@@ -77,6 +88,11 @@ const TECH = {
   farthrust: { limb: "w", wind: { lean: 30, head: -14, yaw: 74, n: [-44, 78], f: [88, 92], w: 92, ...SINK }, hit: { lean: 48, head: -26, yaw: -36, n: [86, 88], f: [-70, -50], w: 89, N: [-0.84, 0.14], F: 0.62, h: 0.6 }, past: { lean: 44, head: -22, yaw: -30, n: [80, 94], f: [-60, -40], w: 90, N: [-0.82, 0.14], F: 0.6, h: 0.62 } },
   lowcut: { limb: "w", wind: { lean: 32, yaw: 56, n: [96, 160], f: [60, 110], w: 200, ...SINK }, hit: { lean: 44, head: -14, yaw: -20, n: [54, 60], f: [0, 60], w: 74, ...SINK, F: 0.6 }, past: { lean: 46, head: -14, yaw: -52, n: [4, 12], f: [-10, 50], w: 10, ...SINK, F: 0.6 } },
 
+  halfmoon: { limb: "w", wind: { lean: 18, yaw: 84, n: [40, 10], f: [60, 100], w: -10, out: 60, N: -0.44, F: 0.36, h: 0.74 }, hit: { lean: 24, yaw: 0, n: [84, 84], f: [-30, 10], w: 88, out: 44, ...DEEP }, past: { lean: 22, yaw: -72, n: [80, 128], f: [-40, 0], w: 118, out: 30, ...DEEP } },
+  reverse: { limb: "w", wind: { lean: 4, yaw: -66, n: [84, 168], f: [30, 60], w: 214, N: -0.42, F: 0.3, h: 0.84 }, hit: { lean: 18, yaw: 34, n: [92, 92], f: [-30, 10], w: 92, out: 40, ...LUNGE }, past: { lean: 8, yaw: 90, n: [84, 70], f: [-40, 0], w: 44, out: 70, ...LUNGE } },
+  skewer: { limb: "w", wind: { lean: 34, yaw: 40, n: [-14, 56], f: [6, 76], w: 78, ...SINK }, hit: { lean: 18, head: -12, yaw: -10, n: [100, 104], f: [92, 112], w: 108, ...DEEP }, past: { lean: 6, head: -16, yaw: -10, n: [118, 126], f: [110, 130], w: 130, ...LUNGE } },
+  pommel: { limb: "n", wind: { lean: -4, yaw: 74, n: [-6, 140], f: [76, 104], w: 206, ...BACK }, hit: { lean: 28, yaw: -32, n: [88, 92], f: [10, 80], w: 244, ...LUNGE }, past: { lean: 32, yaw: -44, n: [80, 96], f: [0, 70], w: 226, ...LUNGE } }, // the butt of the weapon
+
   // ----- In the air -----
   airpunch: { limb: "n", wind: { lean: -4, yaw: 60, n: [0, 96], f: [40, 110], ...TUCK }, hit: { lean: 32, yaw: -26, n: [72, 68], f: [-30, 20], ...TRAIL }, past: { lean: 34, yaw: -36, n: [54, 44], f: [-30, 30], ...TRAIL } },
   airsmash: { limb: "n", wind: { lean: -24, head: -8, yaw: 24, n: [188, 214], f: [178, 210], ...TUCK }, hit: { lean: 44, yaw: -8, n: [62, 54], f: [56, 50], ...TRAIL }, past: { lean: 56, yaw: -10, n: [20, 0], f: [16, 0], ...TRAIL } },
@@ -99,28 +115,20 @@ const TECH = {
   pyre: { limb: "n", wind: { lean: 36, head: -16, yaw: 30, n: [16, 60], f: [26, 70], ...SINK, out: 30 }, hit: { lean: -8, head: -12, yaw: 20, n: [166, 176], f: [152, 172], out: 40, N: { a: [66, -40] }, F: { a: [0, -14] } }, past: { lean: -4, head: -10, yaw: 20, n: [150, 170], f: [140, 164], out: 56, N: { a: [50, -40] }, F: { a: [0, -20] } } },
 };
 
-// Which technique each fighter uses for each attack: l1 l2 l3 step low heavy heavy2 launch long airL airH special
+// Which techniques each fighter uses for each attack: l1 l2 l3 step low heavy heavy2 launch long airL airH special.
+// Where there are two, they take turns, so the same button does not always look the same.
 const FORMS = [
-  "cut rise draw thrust lowcut overhead spincut riser dashcut aircut aircleave slashdash",        // Jinzo: one clean blade line after another
-  "claw palms whirl palms lowblow drag burst uplift glide airpunch airsmash hurl",                // Morwen: open hands, floats more than steps
-  "bodyhook hook headbutt shoulder lowblow hammer clap uppercut leapsmash airpunch airsmash quake", // Magnarr: a rockfall
-  "snap round high side sweep spinkick tornado flash flykick airkick airwheel blink",             // Nyx: never the right way up
-  "thrust draw cut thrust lowcut spincut overhead riser leapcut aircut aircleave breath",         // Skade: a hunter's spear work with a sword
-  "slap snap round knee sweep wheel axe highsnap dropkick airkick airaxe lob",                    // Motley: a tumbler
-  "jab cross hook elbow lowblow drums backfist uppercut superman airpunch airsmash summon",       // Adisa: boxing in drum time
-  "jab elbow headbutt shoulder lowblow overhand hammer toss gore airpunch airsmash charge",       // Brakka: horns and shoulders
-  "thrust cut snap thrust lowcut draw spincut riser farthrust aircut aircleave scatter",          // Dr. Corvin: fences with a cane
-  "claw crescent round knee sweep tornado spinkick flash flykick airkick airwheel pyre",          // Suri: a dance with fire
-].map(line => Object.fromEntries("l1 l2 l3 step low heavy heavy2 launch long airL airH special".split(" ").map((k, i) => [k, line.split(" ")[i]])));
-
-// How the body takes a blow: head, belly, legs, or thrown off balance
-const HURT = {
-  head: { lean: -26, head: -34, yaw: 76, n: [10, 60], f: [70, 60], out: 34, N: -0.5, F: 0.34, h: 0.88 },
-  belly: { lean: 40, head: 12, yaw: 20, n: [40, 104], f: [46, 110], N: -0.5, F: 0.2, h: 0.8 },
-  legs: { lean: 26, head: -14, yaw: 50, n: [50, 40], f: [80, 60], out: 40, N: -0.44, F: [0.1, 0.24], h: 0.76 },
-  reel: { lean: -40, head: -30, yaw: 90, n: [70, 40], f: [110, 80], out: 60, N: -0.66, F: [0.42, 0.14], h: 0.8 },
-};
-const HURTS = { low: "legs", bodyhook: "belly", knee: "belly", side: "belly", snap: "belly", thrust: "belly", farthrust: "belly", headbutt: "head", shoulder: "belly", palms: "belly" };
+  "cut/halfmoon rise/snap draw/pommel thrust/reverse lowcut/lowkick overhead/skewer spincut/reverse riser dashcut/leapcut aircut aircleave slashdash",        // Jinzo: one clean blade line after another
+  "claw/slap palms/chop whirl/drag palms/claw lowblow/lowkick drag/club burst/whirl uplift/palmrise glide/superman airpunch airsmash hurl",                // Morwen: open hands, floats more than steps
+  "bodyhook/chop hook/club headbutt/elbow shoulder/cross lowblow/stomp hammer/overhand clap/club uppercut/uplift leapsmash/bodyslam airpunch airsmash quake", // Magnarr: a rockfall
+  "snap/jab round/heelhook high/kneeup side/snap sweep/lowspin spinkick/axe tornado/heelhook flash/highsnap flykick/risekick airkick/airaxe airwheel blink",  // Nyx: never the right way up
+  "thrust/cut draw/snap cut/reverse thrust/pommel lowcut/lowkick spincut/skewer overhead/halfmoon riser leapcut/farthrust aircut aircleave breath",         // Skade: a hunter's spear work with a sword
+  "slap/jab snap/stomp round/heelhook knee/snap sweep/lowspin wheel/clap axe/tornado highsnap/flash dropkick/risekick airkick/airpunch airaxe/airwheel lob",  // Motley: a tumbler
+  "jab/chop cross/bodyhook hook/kneeup elbow/kneeup lowblow/lowkick drums/overhand backfist/club uppercut/palmrise superman/flykick airpunch airsmash summon", // Adisa: boxing in drum time
+  "jab/chop elbow/bodyhook headbutt/hook shoulder/stomp lowblow/lowkick overhand/club hammer/clap toss/uppercut gore/bodyslam airpunch airsmash charge",      // Brakka: horns and shoulders
+  "thrust/snap cut/pommel snap/rise thrust/reverse lowcut/lowkick draw/halfmoon spincut/overhead riser farthrust/dashcut aircut aircleave scatter",          // Dr. Corvin: fences with a cane
+  "claw/backfist crescent/palms round/kneeup knee/crescent sweep/lowspin tornado/axe spinkick/whirl flash/highsnap flykick/glide airkick airwheel/airaxe pyre", // Suri: a dance with fire
+].map(line => Object.fromEntries("l1 l2 l3 step low heavy heavy2 launch long airL airH special".split(" ").map((k, i) => [k, line.split(" ")[i].split("/")])));
 
 // ===== Turning the descriptions into angles =====
 
@@ -148,11 +156,12 @@ function poseFrom(o, guard, d) {
 }
 
 const techCache = new Map();
-function techniqueOf(char, move, guard, d) {
-  const key = `${char}:${move}`;
+// seq: how many attacks this fighter has made, which decides between two techniques
+function techniqueOf(char, move, guard, d, seq) {
+  const list = FORMS[char][move], name = list[seq % list.length], key = `${char}:${move}:${name}`;
   if (!techCache.has(key)) {
-    const t = TECH[FORMS[char][move]], end = guard.slice(); end.spin = t.end || 0; end[11] = t.end2 || 0;
-    techCache.set(key, { name: FORMS[char][move], limb: t.limb, hop: t.hop || 0, plant: t.plant === undefined ? (t.hop ? "" : "N") : t.plant, wind: poseFrom(t.wind, guard, d), hit: poseFrom(t.hit, guard, d), past: poseFrom(t.past, guard, d), end });
+    const t = TECH[name], end = guard.slice(); end.spin = t.end || 0; end[11] = t.end2 || 0;
+    techCache.set(key, { name, limb: t.limb, hop: t.hop || 0, plant: t.plant === undefined ? (t.hop ? "" : "N") : t.plant, wind: poseFrom(t.wind, guard, d), hit: poseFrom(t.hit, guard, d), past: poseFrom(t.past, guard, d), end });
   }
   return techCache.get(key);
 }

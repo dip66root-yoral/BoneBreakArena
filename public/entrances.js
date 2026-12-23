@@ -116,9 +116,6 @@ const ENTRANCES = [
   },
 ];
 
-// The same direction as `angle`, counted in the number of whole turns closest to `to`
-const nearest = (angle, to) => angle + Math.round((to - angle) / 360) * 360;
-
 const entranceCache = [];
 // Everything about a fighter at one moment of their entrance
 function entranceAt(char, t, guard, d) {

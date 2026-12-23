@@ -32,7 +32,10 @@ export async function load(char, id) {
   part("surf", Uint8Array, 4); part("skinIndex", Uint8Array, 4); part("skinWeight", Uint8Array, 4, true);
   const Type = n < 65536 ? Uint16Array : Uint32Array; // two sets of triangles: the full one, then a simpler one
   g.setIndex(new THREE.BufferAttribute(options.lite ? new Type(data, at + m * Type.BYTES_PER_ELEMENT, few) : new Type(data, at, m), 1));
-  models[char] = { d, body: g, face, rest: restMatrices(d) };
+  const flat = new THREE.BufferGeometry(); // the simpler triangles are plenty for a shadow
+  for (const k of ["position", "skinIndex", "skinWeight"]) flat.setAttribute(k, g.attributes[k]);
+  flat.setIndex(new THREE.BufferAttribute(new Type(data, at + m * Type.BYTES_PER_ELEMENT, few), 1));
+  models[char] = { d, body: g, flat, face, rest: restMatrices(d) };
 }
 
 // Where every bone sits in the unposed model
@@ -81,7 +84,7 @@ function noiseBlock(size = 32) {
  * Surface kinds: 0 skin, 1 cloth, 2 leather, 3 metal, 4 lava, 5 ice, 6 motley, 7 fur, 8 straw, 9 bone, 10 glow, 11 eye.
  */
 const VERTEX = `
-attribute vec4 tone, surf; varying float vBend; varying vec4 vTone; varying vec3 vSurf, vRest, vNorm, vEye; flat varying float vKind; varying vec3 vFace;
+attribute vec4 tone, surf; varying float vBend, vWrinkle, vGround; varying vec4 vTone; varying vec3 vSurf, vRest, vNorm, vEye; flat varying float vKind; varying vec3 vFace;
 #ifdef CLOTH
   varying mat3 vTurn;
 #else
@@ -89,7 +92,7 @@ attribute vec4 tone, surf; varying float vBend; varying vec4 vTone; varying vec3
   #include <skinning_pars_vertex>
 #endif
 void main(){
-  vTone=tone; vSurf=vec3(surf.xy/255.,surf.z/40.); vKind=surf.w; vRest=position; vNorm=normal; vFace=vec3(0.); vBend=0.;
+  vTone=tone; vSurf=vec3(surf.xy/255.,surf.z/40.); vKind=surf.w; vRest=position; vNorm=normal; vFace=vec3(0.); vBend=vWrinkle=0.;
   vec4 p=vec4(position,1.);
   #ifdef CLOTH
     vTurn=mat3(modelViewMatrix); vRest=vec3(uv*vec2(30.,60.),0.);
@@ -98,13 +101,14 @@ void main(){
     #include <skinbase_vertex>
     mat4 bones=bindMatrixInverse*(skinWeight.x*boneMatX+skinWeight.y*boneMatY+skinWeight.z*boneMatZ+skinWeight.w*boneMatW)*bindMatrix;
     p=bones*p; vTurn=mat3(modelViewMatrix)*mat3(bones);
+    vWrinkle=min(1.,skinWeight.y*2.4)*min(1.,length(mat3(boneMatX)[1]-mat3(boneMatY)[1])*.9); // cloth creases where a joint really bends
   #endif
-  vec4 e=modelViewMatrix*vec4(p.xyz,1.); vEye=e.xyz; gl_Position=projectionMatrix*e;
+  vec4 e=modelViewMatrix*vec4(p.xyz,1.); vEye=e.xyz; vGround=(modelMatrix*vec4(p.xyz,1.)).y; gl_Position=projectionMatrix*e;
 }`;
 const FRAGMENT = `
 precision highp sampler3D;
-varying float vBend; varying vec4 vTone; varying vec3 vSurf, vRest, vNorm, vEye, vFace; flat varying float vKind; varying mat3 vTurn;
-uniform sampler3D noise; uniform sampler2D faceMap; uniform vec3 second, alt, tint, flashAt, flashColor; uniform float tintAmount, flash, clock, fill;
+varying float vBend, vWrinkle, vGround; varying vec4 vTone; varying vec3 vSurf, vRest, vNorm, vEye, vFace; flat varying float vKind; varying mat3 vTurn;
+uniform sampler3D noise; uniform sampler2D faceMap; uniform vec3 second, alt, tint, flashAt, flashColor; uniform float tintAmount, flash, clock, fill, worn; uniform vec2 mood;
 ${VIGNETTE}
 const vec3 KEY=vec3(-.367,.690,.623), COLD=vec3(.935,.32,.16), RIM=vec3(.347,.441,-.828);
 void main(){
@@ -120,20 +124,42 @@ void main(){
   vec3 col=vTone.rgb*vTone.rgb; float rough=vSurf.x, metal=vSurf.y, shine=.5;
   if(kind==0){ // skin: blotches, pores, a film of sweat
     col*=mix(vec3(.74,.64,.61),vec3(1.12,1.08,1.05),smoothstep(.25,.75,big.r))*(.86+.28*tiny.r); col*=mix(vec3(1.),vec3(.62,.36,.31),fold*.9);
-    height=height*.5+tiny.g*.35; rough+=.06+.18*(small.a-.5); deep=.13; shadeIn=.35; }
+    height=height*.5+tiny.g*.35; rough+=.13+.22*(small.a-.5); deep=.15; shadeIn=.4; }
   else if(kind==4){ float c=texture(noise,vRest*.0205).b; lava=1.-smoothstep(.02,.12,c+small.g*.03); col*=.55+.9*grime; height=min(c*2.,.8); deep=.8; }
   else if(kind==5){ height=big.b; col*=.75+.6*big.b; deep=1.1; rough-=.05; }
   else if(kind==6){ vec2 q=vec2(atan(vRest.z,vRest.x)*4.4+vRest.z*.12,vRest.y*.115); float a=fract(q.x*.5+q.y),b=fract(q.x*.5-q.y); if((a<.5)!=(b<.5)) col=second; col*=.6+.6*grime; }
-  else if(kind==7){ col*=.55+.85*texture(noise,vRest*vec3(.12,.03,.12)).r; rough+=.2; deep=1.3; }
+  else if(kind==7){ 
+    #ifdef CLOTH
+      float strand=texture(noise,vRest*vec3(.11,.012,.1)).g;
+    #else
+      float strand=texture(noise,vRest*vec3(.34,.028,.34)).g;
+    #endif
+     col*=.3+1.2*strand*(.6+.6*big.r); height=strand*.9+small.r*.4; rough+=.2; deep=1.; } // hair and fur: long thin strands
   else if(kind==3){ float scratch=texture(noise,vRest*vec3(.5,.03,.5)).g; col*=.5+.65*grime; col=mix(col,col*1.9+.05,smoothstep(.22,.7,edge+(small.g-.5)*.5)); rough+=.12-.2*edge+.2*(scratch-.5); height=height*.35+scratch*.2; deep=.2; shadeIn=.9; }
   else if(kind==1){ // cloth: fades on the ridges, dirt in the folds, woven threads up close
-    float gray=dot(col,vec3(.3,.55,.15)), near=1.-smoothstep(.25,.7,length(fwidth(vRest))); vec3 thread=sin(vRest*vec3(5.2,7.4,5.2));
+    float gray=dot(col,vec3(.3,.55,.15)), near=1.-smoothstep(.12,.34,length(fwidth(vRest))); vec3 thread=sin(vRest*vec3(9.,12.,9.));
     col=mix(vec3(gray),col,.8)*(.42+1.05*grime)*(.88+.24*tiny.r); col+=(gray*.28+.008)*smoothstep(.12,.6,edge+(small.r-.5)*.35);
-    height=height*.7+tiny.r*.35+(thread.x+thread.y+thread.z)*.05*near; rough=max(rough,.8)+.1; deep=.5; shadeIn=.85; }
-  else if(kind==2){ col*=.4+1.*grime; col+=(col*.9+.02)*smoothstep(.15,.6,edge+(small.g-.5)*.4); height=height*.5+tiny.b*.5; rough+=.1-.12*edge; deep=.55; shadeIn=.9; }
+    height=height*.7+tiny.r*.35+(thread.x+thread.y+thread.z)*.03*near; rough=max(rough,.8)+.1; deep=.55; shadeIn=.85; }
+  else if(kind==2){ col*=.4+1.*grime; col+=(col*.9+.02)*smoothstep(.15,.6,edge+(small.g-.5)*.4); height=height*.5+tiny.b*.28; rough+=.1-.12*edge; deep=.4; shadeIn=.9; }
   else if(kind<10){ col*=.5+.9*grime; height=height*.6+tiny.r*.4; rough+=.12; deep=.8; }
+  if(kind==1||kind==2||kind==6){ // creases across the limb, deeper the more it bends, over long soft drapes
+    float ridge=abs(texture(noise,vRest*vec3(.018,.12,.018)).r*2.-1.), drape=big.a; ridge=smoothstep(0.,.42,ridge);
+    height+=vWrinkle*ridge*(kind==2?.5:1.3)+drape*.5; col*=1.-.5*vWrinkle*(1.-ridge); }
   if(kind!=4) col*=1.-shadeIn*fold;
-  if(vFace.z>.01) col=mix(col,texture(faceMap,vFace.xy).rgb,vFace.z);
+  if(vFace.z>.01){
+    col=mix(col,texture(faceMap,vFace.xy).rgb,vFace.z);
+    vec2 at=vec2(abs(vFace.x*32.-16.),vFace.y*38.-16.); // the same measures the face was painted in
+    if(kind==0||kind==11){
+      float u=(at.x-3.32)/2.15, lid=mix(1.75,-.25,mood.x);
+      if(abs(u)<1.&&abs(at.y-.55)<1.3*sqrt(1.-u*u)&&at.y>lid) col=mix(texture(faceMap,vec2(vFace.x,(2.35+16.)/38.)).rgb*.72,vec3(.012,.008,.008),1.-smoothstep(.1,.34,at.y-lid)); }
+    if(kind==0&&mood.y>.02){ float o=mood.y*1.9, m=length(vec2(at.x/2.35,(at.y+6.5)/(o+.12)));
+      vec3 inside=at.y>-6.5+o*.42?vec3(.42,.36,.29):vec3(.035,.006,.006); col=mix(col,inside,(1.-smoothstep(.82,1.,m))*vFace.z); }
+  }
+  // The fight leaves its marks: grazes and bruises on skin, dust on everything else
+  if(worn>.01&&kind<4||worn>.01&&kind==6){
+    float graze=texture(noise,vRest*vec3(.05,.23,.08)+.37).g*.6+big.g*.4;
+    if(kind==0){ col=mix(col,col*vec3(.62,.36,.46),smoothstep(.5,.78,big.a)*worn*.75); col=mix(col,vec3(.17,.018,.014),smoothstep(.78-.1*worn,.86-.08*worn,graze)*smoothstep(.42,.62,big.r)*.8*worn); }
+    else col=mix(col,vec3(.115,.06,.045)*(.6+.8*tiny.r),smoothstep(.4,.8,big.g*.7+.3*(1.-min(vGround/150.,1.)))*worn*(kind==3?.35:.6)); }
   if(kind==11) rough=.2;
   col*=alt;
 
@@ -145,8 +171,11 @@ void main(){
   #endif
 
   vec3 v=normalize(-vEye), r=reflect(-v,n); float ao=vTone.a*(1.-.55*fold); ao*=mix(ao,1.,.45); float facing=max(dot(n,v),0.), a=clamp(rough+(grime-.5)*.25,.18,1.); a*=a;
-  float key=max(dot(n,KEY),0.)*mix(ao,1.,.35), cold=max(dot(n,COLD),0.)*ao, back=max(dot(n,RIM),0.);
-  vec3 light=vec3(1.,.80,.62)*key*1.3+vec3(.30,.42,.85)*cold*.2+vec3(1.,.2,.1)*back*.8+mix(vec3(.035,.016,.014),vec3(.25,.265,.34),n.y*.5+.5)*ao*fill*.62;
+  float low=smoothstep(-12.,75.,vGround); ao*=mix(.6,1.,low); // less light gets in near the floor
+  float bare=dot(n,KEY), key=max(bare,0.)*mix(ao,1.,.35)*mix(.72,1.,low), cold=max(dot(n,COLD),0.)*ao, back=max(dot(n,RIM),0.);
+  // Light goes a little way into skin and comes out red, so the edge of the shadow is soft and warm there
+  vec3 lamp=kind==0?max((bare+vec3(.34,.13,.07))/vec3(1.34,1.13,1.07),0.)*mix(ao,1.,.35)*mix(.72,1.,low):vec3(key);
+  vec3 light=vec3(1.,.80,.62)*lamp*1.3+vec3(.42,.1,.06)*max(-n.y,0.)*(1.-low)*.8+vec3(.30,.42,.85)*cold*.2+vec3(1.,.2,.1)*back*.8+mix(vec3(.035,.016,.014),vec3(.25,.265,.34),n.y*.5+.5)*ao*fill*.62;
   vec3 to=flashAt-vEye; float far=length(to); light+=flashColor*(.35+.65*max(dot(n,to/far),0.))/(1.+far*far*.00006);
   vec3 f0=mix(vec3(.04),col,metal), out3=col*(1.-metal)*light;
   // Shine: the lamps, and a dark warm room around them
@@ -156,6 +185,10 @@ void main(){
   float w=mix(26.,2.,sqrt(a)), k=mix(1.,.28,sqrt(a));
   vec3 room=vec3(.05,.036,.04)+vec3(1.,.72,.5)*pow(max(dot(r,normalize(vec3(-3.,3.5,3.))),0.),w)*1.5*k+vec3(1.,.2,.07)*pow(max(dot(r,normalize(vec3(4.,1.5,-3.))),0.),w)*1.9*k+vec3(.3,.42,1.)*pow(max(dot(r,normalize(vec3(3.,3.,3.))),0.),w)*.5*k;
   out3+=(gloss+room*ao)*(f0+(1.-f0)*pow(1.-facing,5.)*(1.-a)*.6);
+
+  if(kind==7){ // hair shines in a band across the strands
+    vec3 along=normalize(vTurn*vec3(0.,1.,0.)); float h1=dot(along,normalize(KEY+v)), h2=dot(along,normalize(RIM+v));
+    out3+=(vec3(1.,.78,.6)*pow(max(1.-h1*h1,0.),36.)*key*.16+vec3(1.,.24,.12)*pow(max(1.-h2*h2,0.),14.)*back*.22)*(.2+col*2.)*(.4+height); }
 
   // Moonlight from behind: red along the top and right, cold along the left
   float lit=pow(1.-facing,3.)*smoothstep(-.55,.35,n.y+abs(n.x)*.6);
@@ -177,9 +210,27 @@ function material(d, face, alt, cloth) {
     vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: { ...(cloth && { CLOTH: "" }), ...(options.lite && { LITE: "" }) }, side: cloth ? THREE.DoubleSide : THREE.FrontSide,
     transparent: true, blending: THREE.NoBlending, // solid, but drawn after the courtyard's layers
     uniforms: { ...shared, faceMap: { value: face || blank }, second: c(alt && d.lava ? "#2aa8ff" : alt ? "#e8e0d0" : d.second), alt: { value: alt ? new THREE.Color("#8fb0e8").lerp(new THREE.Color("#fff"), 0.15) : new THREE.Color(1, 1, 1) },
-      tint: c("#000"), tintAmount: { value: 0 }, flash: { value: 0 }, clock: { value: 0 } },
+      tint: c("#000"), tintAmount: { value: 0 }, flash: { value: 0 }, clock: { value: 0 }, worn: { value: 0 }, mood: { value: new THREE.Vector2() } },
   });
 }
+
+// The shadow a fighter throws on the floor: the same body, pressed flat along the light. The stencil lets every
+// spot be darkened once, however many parts of the body lie over it.
+const shade = cloth => new THREE.ShaderMaterial({
+  defines: cloth ? { CLOTH: "" } : {}, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+  stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+  vertexShader: `
+    #ifndef CLOTH
+      #include <skinning_pars_vertex>
+    #endif
+    void main(){ vec4 p=vec4(position,1.);
+      #ifndef CLOTH
+        #include <skinbase_vertex>
+        p=bindMatrixInverse*(skinWeight.x*boneMatX+skinWeight.y*boneMatY+skinWeight.z*boneMatZ+skinWeight.w*boneMatW)*bindMatrix*p;
+      #endif
+      vec4 w=modelMatrix*vec4(p.xyz,1.); w.xz+=max(w.y,0.)*vec2(.5,-.78); w.y=.4; gl_Position=projectionMatrix*viewMatrix*w; }`,
+  fragmentShader: "void main(){ gl_FragColor=vec4(.012,.002,.003,.52); }",
+});
 
 // ===== Posing ====================================================================
 
@@ -234,7 +285,7 @@ export function solve(pose, o, out) {
 
 export class Fighter3D {
   constructor(char, alt, shadow) {
-    const { d, body, face, rest } = models[char];
+    const { d, body, flat, face, rest } = models[char];
     this.char = char; this.d = d; this.blade = 0; this.lift = 0; // the angle the weapon really has, and how far off the ground the fighter is
     this.root = new THREE.Group();
     this.materials = [material(d, face, alt, false), material(d, null, alt, true)];
@@ -245,6 +296,12 @@ export class Fighter3D {
     mesh.frustumCulled = false; this.root.add(mesh);
     this.pose3 = { p: BONES.map(() => V()), m: BONES.map(() => new THREE.Matrix4()), q: new THREE.Quaternion(), q2: new THREE.Quaternion() };
     if (d.cloth.length) this.root.add((this.cloth = new Cloth(d.cloth, this.materials[1])).mesh);
+    this.cast = []; // shadows, drawn with the courtyard
+    if (!options.lite) {
+      const k = new THREE.SkinnedMesh(flat, shade(false)); k.bind(mesh.skeleton, new THREE.Matrix4()); this.cast.push(k);
+      if (this.cloth) this.cast.push(new THREE.Mesh(this.cloth.geometry, shade(true)));
+      for (const c of this.cast) { c.frustumCulled = false; c.matrixAutoUpdate = false; c.renderOrder = 2.5; }
+    }
 
     // Soft dark patches where the body meets the floor. They stay on the ground when the fighter leaves it.
     this.contact = [1, 1, 0.85].map((o, i) => {
@@ -267,6 +324,9 @@ export class Fighter3D {
     solve(pose, this.d, this.pose3);
     const { p, m } = this.pose3;
     for (let i = 0; i < 17; i++) { p[i].x += shift; m[i].elements[12] += shift; this.bones[i].matrix.copy(m[i]); }
+    if (!this.d.lava) for (const [i, a, b, much] of [[5, 2, 3, 0.11], [8, 4, 5, 0.11], [11, 6, 7, 0.05], [14, 8, 9, 0.05]]) { // muscles swell as the limb folds
+      const k = 1 + much * Math.min(1, Math.abs(pose[a] - pose[b]) / 110); this.bones[i].matrix.scale(X.set(k, 1, k));
+    }
     this.bones[B.chest].matrix.scale(X.set(1 + 0.022 * breath, 1 + 0.006 * breath, 1 + 0.014 * breath));
     if (this.d.weapon) { // the grip sits inside the near fist
       M.copy(m[7]).multiply(GRIP.makeTranslation(1.4, -5.5 * (this.d.fem ? 0.86 : 1), 0));
@@ -284,6 +344,9 @@ export class Fighter3D {
     if (this.cloth) this.cloth.build(this.clock);
     for (const m of this.materials) m.uniforms.clock.value = this.clock / 60;
   }
+
+  // blink and shout: 0 to 1. worn: how much the fight has marked them, 0 to 1
+  mood(blink, shout, worn) { for (const { uniforms: u } of this.materials) { u.mood.value.set(blink, shout); u.worn.value = worn; } }
 
   effect(flash, tint, amount) {
     for (const m of this.materials) { m.uniforms.flash.value = flash; m.uniforms.tintAmount.value = amount; if (tint) m.uniforms.tint.value.set(tint); }

@@ -241,8 +241,8 @@ function showEvent(e) {
     if (game.s.f[1 - e.i].st === "frozen") { play("freeze", e.x); popup(hurt.x, above - 34, "Frozen", 30, "#bfeaff"); frost(e.x, 40); }
     if (e.counter) popup(hurt.x, above - 32, "Counter", 24, "#ff9a6b");
     if (e.armored) popup(hurt.x, above - 32, "Armored", 24, "#ffb066");
-    const by = f.st === "attack" ? FORMS[f.char][f.move] : "", hit = views[1 - e.i];
-    hit.flash = e.heavy ? 7 : 4; hit.took = f.st === "attack" && f.move === "low" ? "legs" : HURTS[by] || (e.heavy ? "reel" : "head");
+    const hit = views[1 - e.i], by = f.st === "attack" ? techniqueOf(f.char, f.move, IDLE[f.char], views[e.i].body.d, f.seq).name : "";
+    hit.flash = e.heavy ? 7 : 4; hit.took = reaction(by, f.move, e.heavy, f.seq); hit.fall = fallOf(hurt.char, f.seq); hit.pain = 1;
     const side = hudCombo[e.i];
     if (e.combo > 1) { side.count = e.combo; side.dmg = game.s.f[1 - e.i].comboDmg; side.life = 90; side.pop = 1; }
   } else if (e.k === "block") {
@@ -282,6 +282,7 @@ function showEvent(e) {
     play("shatter"); ring(e.x, e.y, 160, "#ffffff"); flash(e.x, e.y, 320, look.glow, 20); shake = 10;
   } else if (e.k === "land") { play("land", f.x); dust(f.x, e.hard ? 14 : 5, e.hard ? 5 : 2.5); if (e.hard) shake = Math.max(shake, 7); }
   else if (e.k === "jump") dust(f.x, 4, 2);
+  else if (e.k === "dash") { play("whoosh", f.x); dust(f.x, 8, 3.5); }
   else if (e.k === "nometer") views[e.i].nometer = 30;
 }
 
@@ -311,6 +312,7 @@ const POSE = {
   hit: [-26, -34, 48, 18, -42, -12, 28, 10, -20, -34, 60, 0],
   air: [-18, -36, 64, 34, -54, -24, 54, 12, 20, -20, 60, -62],
   down: [0, -6, 20, 36, -24, -44, 14, -10, 2, -14, 30, -90, 30, 40],
+  face: [-6, -16, 120, 150, 60, 110, 8, -16, -6, -10, 60, 88, 14, 34],
   rise: [44, 10, 60, 40, -20, -10, 20, -84, 96, 0, 40, -22, 10, 30],
   dizzy: [20, 28, 10, 24, -4, 12, 22, -10, -18, -36, 20, 0],
   win: [-6, -10, 148, 172, -20, 40, 14, 4, -14, -14, 180, 0],
@@ -323,6 +325,8 @@ function targetPose(f, clock, v) {
   if (f.st === "walk") { // the legs come from footwork() below
     const p = IDLE[f.char].slice(), dir = Math.sign(f.vx) * f.face || 1;
     p[0] += 5 * dir; p[1] -= 4 * dir;
+    const w = Math.sin(v.gait * TAU), sw = MANNER[f.char][2]; // chest and arms swing against the legs
+    p[12] += 9 * w; p[2] += 7 * w * sw; p[3] += 5 * w * sw; p[4] -= 7 * w * sw; p[1] += 1.5 * Math.cos(v.gait * TAU * 2);
     return [p, 0.18];
   }
   if (f.st === "jump") {
@@ -333,36 +337,49 @@ function targetPose(f, clock, v) {
   }
   if (f.st === "crouch" || f.st === "block") {
     const p = POSE.crouch.slice();
-    if (f.st === "block") { p[0] -= 14; p[1] -= 10; p[12] = 8; }
+    if (f.st === "block") {
+      const jolt = Math.max(0, 1 - f.t / 9); // the blow is felt through the guard
+      p[0] -= 14 + 16 * jolt; p[1] -= 10 - 14 * jolt; p[12] = v.seen % 2 ? 8 : 58; p[2] += 12 * jolt; p[4] += 14 * jolt; if (v.seen % 2) { p[4] += 24; p[5] += 14; }
+    } else { const b = Math.sin(clock * 0.08); p[0] += b; p[3] += 1.5 * b; p[5] -= 1.5 * b; }
     return [p, 0.45];
   }
+  if (f.st === "dash") { const p = clipAt(f.char, dodgeOf(f.char, f.dash < 0), f.t, IDLE[f.char], v.body.d); p.exact = true; return [p, 0.8]; }
   if (f.st === "frozen") return [POSE.hit, f.t < 3 ? 0.4 : 0];
   if (f.st === "hit" && !(f.y < 0 || f.launched)) { // snapped back at once, then a slower fight for balance
     const full = v.hurt[v.took], back = unit((f.t - 7) / Math.max(6, f.stun + f.t - 7)), p = full.map((a, i) => lerp(a, IDLE[f.char][i], 0.75 * smooth(back)));
     p[1] += f.t < 9 ? 10 * Math.sin(f.t * 1.1) : 0;
+    p.spin = v.took === "spun" ? -360 * smooth(unit(f.t / Math.max(12, f.stun + f.t - 2))) : 0;
     return [p, f.t < 4 ? 0.62 : 0.3];
   }
   if (f.st === "hit" || (f.st === "ko" && f.y < 0)) { // thrown through the air: the body turns over, arms and legs trailing
     const p = POSE.air.slice(), t = v.airtime, w = Math.sin(t * 0.35);
     p[11] = -Math.min(88, 24 + t * 3.2); p[2] += 40 * w; p[4] -= 34 * w; p[6] += 16 * w; p[8] -= 18 * w; p[7] -= 20; p[12] = 30 + 24 * Math.sin(t * 0.17);
+    if (v.fall === "face") { p[11] = Math.min(82, t * 3.4); p.spin = 180 * smooth(unit(t / 16)); p[1] += 20; } // spun round, and down on the face
+    if (v.fall === "flip") p.spinTurn = -(24 + 424 * smooth(unit(t / 30))); // head over heels
     return [p, 0.4];
   }
-  if (f.st === "ko") return [POSE.down, 0.2];
-  if (f.st === "down") return [POSE.down, 0.4];
+  if (f.st === "ko" || f.st === "down") {
+    const p = (v.fall === "face" ? POSE.face : POSE.down).slice(), jolt = Math.max(0, 1 - f.t / 12) * (f.st === "down" ? 1 : 0); p.spin = v.fall === "face" ? 180 : 0;
+    p[2] += 26 * jolt; p[4] += 30 * jolt; p[6] += 22 * jolt; p[8] += 26 * jolt; // arms and legs bounce as the back meets the floor
+    return [p, f.st === "ko" ? 0.2 : 0.4];
+  }
+  if (f.st === "getup" && (v.fall === "face" || ACROBAT.has(f.char))) { const p = clipAt(f.char, v.fall === "face" ? "pushup" : "kipup", f.t, IDLE[f.char], v.body.d); p.exact = true; return [p, 0.6]; }
   if (f.st === "getup") return f.t < 7 ? [POSE.rise, 0.34] : [POSE.crouch, 0.34]; // rolls up over one knee
-  if (f.st === "win") return [POSE.win, 0.12];
+  if (f.st === "win") { const p = clipAt(f.char, `win${f.char}`, v.since, IDLE[f.char], v.body.d); p[0] += 1.2 * Math.sin(clock * 0.05); p.exact = true; return [p, 0.3]; }
   if (f.st === "dizzy") {
     const p = POSE.dizzy.slice(), s = Math.sin(clock * 0.1);
     p[0] += 12 * s; p[1] += 16 * Math.cos(clock * 0.1);
     return [p, 0.2];
   }
   // On guard: slow breathing, and hands that drift a little out of step with each other
-  const p = IDLE[f.char].slice(), [pace, , loose] = MANNER[f.char], t = clock * pace, b = Math.sin(t * 0.05 + f.char);
+  const spent = v.tired, wait = (v.since - 150) % 300, habit = v.since > 150 && wait < 90 && spent < 0.5; // now and then, something of their own
+  const p = habit ? clipAt(f.char, `habit${f.char}`, wait, IDLE[f.char], v.body.d) : IDLE[f.char].slice(), [pace, , loose] = MANNER[f.char], t = clock * pace, b = Math.sin(t * 0.05 + f.char);
   p[0] += 0.7 * b + 1.1 * Math.sin(t * 0.021); p[1] -= 0.9 * b + 1.1 * Math.sin(t * 0.021);
   p[2] += loose * (1.6 * b + 1.8 * Math.sin(t * 0.031 + 1)); p[3] += loose * 2.4 * Math.sin(t * 0.05 + f.char - 0.7);
   p[4] += loose * (1.4 * b + 1.8 * Math.sin(t * 0.027 + 4)); p[5] += loose * 2 * Math.sin(t * 0.05 + f.char - 1.1);
+  if (spent) { const h = Math.sin(clock * 0.11); p[0] += spent * (9 + 3 * h); p[1] += spent * (5 - 3 * h); p[2] -= spent * 6; p[4] -= spent * (12 - 2 * h); p[5] -= spent * 14; } // badly hurt: bent over, breathing hard, guard sinking
   p[10] += loose * 2 * Math.sin(t * 0.031 + 2); p[12] += 2.4 * Math.sin(t * 0.021 + 0.6);
-  return [p, 0.14];
+  return [p, habit ? 0.3 : 0.14];
 }
 
 // How each fighter carries themselves: [pace, how far they shift their weight, how loose their hands are]
@@ -400,7 +417,7 @@ function footwork(v, f, move) {
     });
   }
   const shift = sway * (0.75 * Math.sin(t * 0.023) + 0.25 * Math.sin(t * 0.041 + 2)), walk = f.st === "walk" ? 1 : 0;
-  v.sink += ((walk ? 2 + 1.2 * Math.sin(v.gait * TAU * 2) : 1 + 0.35 * Math.sin(t * 0.05 + f.char)) - v.sink) * 0.2;
+  v.sink += ((walk ? 2 + 1.2 * Math.sin(v.gait * TAU * 2) : 1 + 0.35 * Math.sin(t * 0.05 + f.char)) + v.absorb + 3 * v.tired - v.sink) * (v.absorb > 1 ? 0.5 : 0.2);
   v.feet.forEach((o, i) => { // two-bone reach from the hip to the foot
     let x = o.x - shift, y = tall - v.sink - o.up, r = Math.hypot(x, y); const far = (T + S) * 0.995;
     if (r > far) { x *= far / r; y *= far / r; r = far; }
@@ -425,8 +442,11 @@ function makeView(char, side, alt) {
   return { char, side, look: LOOKS[char], body: bodyFor(char, side, alt), pose: IDLE[char].slice(), clock: 0, lastX: null, streak: [],
            px: 0, py: 0, ox: 0, oy: 0, flash: 0, nometer: 0, ice: 0, joints: null, stand: null, scene: null, away: false,
            from: IDLE[char].slice(), act: IDLE[char].slice(), seq: -1, spin: 0, hop: 0, shift: 0, foot: null, trail: [], hurt: {}, took: "head", airtime: 0,
+           speed: new Array(14).fill(0), fall: "back", pain: 0, effort: 0, blink: 0, since: 0, was: "", seen: 0, absorb: 0, tired: 0, pivot: 0, faced: 0,
            plant: 0, gait: 0, sink: 1, legs: [0, 0, 0, 0], feet: [{ x: 0, up: 0, step: null }, { x: 0, up: 0, step: null }] };
 }
+
+const SPRING = [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0]; // which angles do so: chest, head and arms
 
 function updateView(v, f, frozen, scene = null) {
   v.clock++;
@@ -434,22 +454,37 @@ function updateView(v, f, frozen, scene = null) {
   if (v.nometer > 0) v.nometer--;
   v.ice = f.st === "frozen" ? 1 : v.ice * 0.8;
   const d = v.body.d, guard = IDLE[f.char], striking = f.st === "attack";
+  v.since++; if (v.was !== f.st) {
+    if (v.was === "jump" && f.st === "idle") v.absorb = 15; // knees take the landing
+    if (f.st === "block") v.seen++;
+    v.was = f.st; v.since = 0;
+  }
+  v.absorb *= 0.84; v.pain *= 0.95; v.effort = striking && f.t < 24 ? 1 : v.effort * 0.86;
+  v.tired += ((f.hp > 0 ? unit((0.34 - f.hp / CHARS[f.char].hp) / 0.12) : 0) - v.tired) * 0.03;
+  if (v.faced && v.faced !== f.face && (f.st === "idle" || f.st === "walk")) v.pivot = 1; // turns round on the spot
+  v.faced = f.face; v.pivot = f.st === "idle" || f.st === "walk" ? Math.max(0, v.pivot - 1 / 11) : 0;
   if (!v.hurt.head) for (const k in HURT) v.hurt[k] = poseFrom(HURT[k], guard, d);
   v.airtime = f.y < 0 && (f.st === "hit" || f.st === "ko") ? v.airtime + (game && game.s.phase === "ko" && game.s.pt < Sim.KO_SLOW_TICKS ? 0.3 : 1) : 0;
-  const tech = striking ? techniqueOf(f.char, f.move, guard, d) : null, move1 = striking ? CHARS[f.char].moves[f.move] : null;
+  const tech = striking ? techniqueOf(f.char, f.move, guard, d, f.seq) : null, move1 = striking ? CHARS[f.char].moves[f.move] : null;
   if (striking) {
     if (v.seq !== f.seq) { v.seq = f.seq; v.from = v.pose.slice(); v.from[11] -= 360 * Math.round(v.from[11] / 360); v.trail.length = 0; }
     attackPose(tech, v.from, move1, f.t, v.act);
     for (let i = 0; i < 14; i++) v.pose[i] += (v.act[i] - v.pose[i]) * 0.9;
-    v.spin = v.act.spin; v.hop = v.act.hop;
+    v.spin = v.act.spin; v.hop = v.act.hop; v.speed.fill(0);
   } else if (scene) { // an entrance says exactly where everything is
     for (let i = 0; i < 14; i++) v.pose[i] = scene.pose[i];
-    v.spin = scene.spin; v.hop = 0;
+    v.spin = scene.spin; v.hop = 0; v.speed.fill(0);
   } else {
     const [target, rate] = targetPose(f, v.clock, v), k = frozen ? rate * 0.5 : rate;
-    v.pose[11] -= 360 * Math.round((v.pose[11] - (target.spinTurn || target[11])) / 360); // the short way round
-    for (let i = 0; i < 14; i++) v.pose[i] += ((i === 11 && target.spinTurn ? target.spinTurn : target[i]) - v.pose[i]) * (i === 11 && target.spinTurn ? 0.85 : k);
-    v.spin = 0; v.hop *= 0.6;
+    if (target.spinTurn) target[11] = target.spinTurn;
+    for (const i of target.exact ? [10, 11] : [11]) v.pose[i] -= 360 * Math.round((v.pose[i] - target[i]) / 360); // the short way round
+    const loose = !frozen && !target.exact && (f.st === "idle" || f.st === "walk" || f.st === "hit" && !target.spinTurn && f.y === 0);
+    for (let i = 0; i < 14; i++) {
+      const gap = target[i] - v.pose[i];
+      if (loose && SPRING[i]) v.pose[i] += v.speed[i] = v.speed[i] * 0.6 + gap * k * 0.5; // has weight: swings a little past where it is going, then settles
+      else { v.pose[i] += gap * (i === 11 && (target.spinTurn || target.exact) ? 0.85 : k); v.speed[i] = 0; }
+    }
+    v.spin = (target.spin || 0) + 180 * smooth(v.pivot); if (target.hop) v.hop = target.hop; else v.hop *= 0.6;
   }
   const move = v.lastX === null || Math.abs(f.x - v.lastX) > 60 ? 0 : (f.x - v.lastX) * f.face;
   v.lastX = f.x;
@@ -469,6 +504,11 @@ function updateView(v, f, frozen, scene = null) {
   if (tech && !frozen) followLimb(v, f, tech, move1);
   v.joints = { haF: at(7), haB: at(10), head: at(4), chest: at(2), hip: at(0), ftF: at(13), ftB: at(16) };
 
+  // The face: a blink every few seconds, eyes shut and mouth open in pain, a shout behind every blow
+  if (v.blink > 0) v.blink--; else if (Math.random() < 0.006) v.blink = 9;
+  const out = f.st === "ko" || f.st === "down", shut = Math.max(out ? 1 : 0, v.pain > 0.45 ? 1 : 0, v.blink ? Math.sin(Math.PI * v.blink / 10) : 0);
+  v.body.mood(shut, Math.min(1, Math.max(v.pain, v.effort * (move1 && move1.heavy ? 1 : 0.55), v.tired * (0.35 + 0.2 * Math.sin(v.clock * 0.11)), f.st === "win" ? 0.4 : 0)), f.hp >= 0 ? unit(1 - f.hp / CHARS[f.char].hp) ** 1.3 : 0);
+
   const m = move1;
   v.hidden = scene ? scene.hidden : !!(m && m.blink && f.t >= 4 && f.t < m.startup - 3);
   if (!frozen && m && m.dash && f.t >= m.startup - 1 && f.t < m.startup + m.active) v.streak.push({ x: f.x, y: f.y, life: 16 });
@@ -480,7 +520,7 @@ function placeFighter(f, v, alpha) {
   const x = lerp(v.px, f.x, alpha) + v.ox, y = lerp(v.py, f.y, alpha) + v.oy;
   v.sx = x; v.sy = y;
   const jitter = v.scene ? (calm ? 0 : v.scene.shake * Math.sin(v.clock * 2.6)) : v.ice > 0.9 && f.stun < 26 && !calm ? Math.sin(v.clock * 2.4) * 2 : 0; // about to break free
-  const spin = f.st === "attack" && CHARS[f.char].moves[f.move].rise && f.t > 5 && f.t < 24 ? (f.t - 5) * 0.7 : v.spin ? v.spin * Math.PI / 180 : f.st === "win" ? Math.min(0.75, f.t * 0.04) : 0;
+  const spin = f.st === "attack" && CHARS[f.char].moves[f.move].rise && f.t > 5 && f.t < 24 ? (f.t - 5) * 0.7 : v.spin * Math.PI / 180 + (f.st === "win" ? Math.min(0.75, v.since * 0.04) : 0);
   world3d.place(v.body, x + jitter, -y + v.hop, f.face, spin);
   v.body.root.visible = !v.hidden;
   const charge = f.st === "attack" && f.move === "special" && f.t < CHARS[f.char].moves.special.startup;
@@ -508,7 +548,7 @@ function followLimb(v, f, tech, m) {
 
 function drawTrail(f, v, x, y) {
   if (f.st !== "attack" || v.hidden || v.trail.length < 2) return;
-  const c = CHARS[f.char], m = c.moves[f.move], tech = techniqueOf(f.char, f.move, IDLE[f.char], v.body.d);
+  const c = CHARS[f.char], m = c.moves[f.move], tech = techniqueOf(f.char, f.move, IDLE[f.char], v.body.d, f.seq);
   if (m.special && !m.x1 && tech.limb !== "w" || m.rise) return;
   const fade = clamp(1 - (f.t - m.startup - m.active - 1) / 8, 0, 1); if (fade <= 0) return;
   // Smooth the path: a fast blow only leaves a few points

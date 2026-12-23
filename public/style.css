@@ -25,7 +25,7 @@ body { margin: 0; height: 100vh; height: 100dvh; overflow: hidden; background: #
 .side { align-items: flex-start; text-align: left; padding: 0 0 0 76px; background: linear-gradient(90deg, rgb(8 4 6 / .94), rgb(8 4 6 / .72) 40%, transparent 66%); }
 
 h1, h2, h3 { font-family: var(--display); font-weight: 700; margin: 0; line-height: .86; text-wrap: balance; }
-h1 { font-size: 138px; }
+h1 { font-size: 122px; }
 h2 { font-size: 64px; }
 p { margin: 0; color: var(--ash); max-width: 470px; }
 
@@ -44,7 +44,8 @@ button:disabled { cursor: default; opacity: .6; }
 .row { display: flex; gap: 12px; }
 
 /* Menu */
-#menu h1 { margin-bottom: 26px; text-shadow: 0 6px 30px #000; }
+#credit { margin: 0 0 20px; font: 700 24px/1 var(--display); color: #ff8a5c; text-shadow: 0 2px 12px #000; }
+#menu h1 { margin-bottom: 10px; text-shadow: 0 6px 30px #000; }
 nav { display: flex; flex-direction: column; align-items: flex-start; }
 nav > button { position: relative; font-size: 28px; padding: 9px 26px 9px 0; color: #d9ccb8; transition: transform .14s, color .14s; }
 nav > button::before { content: ""; position: absolute; z-index: -1; inset: 0 0 0 -76px; background: linear-gradient(90deg, #a81e16, #a81e1600); transform: scaleX(0); transform-origin: left; transition: transform .16s; }
