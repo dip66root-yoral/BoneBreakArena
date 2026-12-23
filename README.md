@@ -1,0 +1,84 @@
+# Bonebreak Arena
+
+An original dark martial arts 1v1 fighting game for the browser: ten 3D fighters, a moonlit temple courtyard and online play.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 18 or newer.
+
+**Windows:** double-click `start.bat`. The first time it downloads what the game needs, then it opens the game in your browser. Keep the black window open while you play.
+
+**Any system:** open a terminal in the folder that contains `package.json`, then:
+
+```
+npm install
+npm start
+```
+
+Then open http://localhost:3000 in your browser. Press Ctrl+C in the terminal to stop.
+
+To use another port: `PORT=4000 npm start` (Mac/Linux) or `$env:PORT=4000; npm start` (Windows PowerShell).
+
+## Play with someone else
+
+- **Try it alone:** open http://localhost:3000 in two browser windows side by side (a hidden tab pauses). Create a room in one and join with the code in the other.
+- **Same Wi-Fi:** find your computer's local address (`ipconfig` on Windows, `ipconfig getifaddr en0` on Mac, `hostname -I` on Linux). Your friend opens `http://THAT-ADDRESS:3000`. Allow Node through the firewall if asked.
+- **Over the internet:** put the folder on a host that keeps a Node server running, with `npm install` as the build command and `npm start` as the start command. The game uses the port the host provides.
+
+To feel what a slow connection is like, add `?lag=100` to the address. It delays every message by 100 ms each way.
+
+## The fighters
+
+| Fighter | Special |
+|---|---|
+| Jinzo, Cyber-Ronin | Katana Slash Dash: cuts straight through the opponent |
+| Morwen, Shadow Alchemist | Umbral Orb: dark projectile that crosses the arena |
+| Magnarr, Lava Golem | Magma Slam: shockwave both ways, jump it |
+| Nyx, Void Acrobat | Blink Strike: vanishes, then strikes from behind |
+| Skade, Frost Huntress | Winter's Breath: slow frost that freezes them solid |
+| Motley, Gallows Jester | Last Laugh: lobs a powder bomb |
+| Adisa, Storm Drummer | Thunder Call: lightning falls where they stand |
+| Brakka, Iron Ox | Stampede: armored charge |
+| Dr. Corvin, Plague Doctor | Black Miasma: poison cloud that blocks the way |
+| Suri, Flame Dancer | Rising Pyre: spinning column of fire |
+
+## Controls
+
+| | Player 1 | Player 2 |
+|---|---|---|
+| Move | A D | Left Right |
+| Jump | W | Up |
+| Crouch and block | S | Down |
+| Light attack | F | K or numpad 1 |
+| Heavy attack | G | L or numpad 2 |
+| Special (half the meter) | H | ; or numpad 3 |
+
+Alone or online, either set works. Gamepads work too. Esc pauses, M mutes, B shows the hitboxes.
+
+- Basic combo: light, light, heavy, special
+- Low sweep: down + light
+- Launcher: down + heavy, then jump and hit them in the air
+- Blocking too much breaks your guard
+
+## Where things are
+
+| File | What it does |
+|---|---|
+| `server.js` | Serves the game, pairs players, and referees online fights |
+| `public/sim.js` | The rules: fighters, moves, damage, rounds, computer opponent. Shared by the browser and the server |
+| `public/fighters.js` | Loads the fighter models, colors them and moves them |
+| `public/stage.js` | The 3D courtyard, the camera and the automatic graphics quality |
+| `public/models/`, `public/arena/` | Finished fighter models and courtyard pictures, made by `tools/` |
+| `tools/` | Sculpts the fighters and draws the courtyard. Only needed to change how they look (see `tools/bake.mjs`) |
+| `public/audio-manager.js` | Plays and mixes the sounds: layered hits, combo pitch, K.O. slow motion, compressor and limiter |
+| `public/announcer.js` | The announcer. Plays the recordings in `public/voice/` (K.O., Perfect and Draw are a computer voice made with Kokoro), and uses the browser's own speech for any line without one (see `HOW-TO.txt` there) |
+| `public/sounds.js` | Makes every sound from numbers, no recordings |
+| `public/game.js` | Keyboard, effects, health bars, menus and online smoothing |
+| `public/portraits/` | The small pictures in the menus |
+| `public/index.html`, `public/style.css` | The menus and how they look |
+
+## If it runs slowly
+
+The game lowers its 3D detail by itself until it is smooth. You can also pick **Graphics: Low** in the main menu or the pause menu. Press **P** to see the speed and which graphics chip the browser is using. If that says "SwiftShader" or "Basic Render", the browser is not using your graphics chip: in Chrome, turn on Settings > System > "Use graphics acceleration when available" and restart it.
+
+To tune the fighters, edit `CHARS` and `BASE` at the top of `public/sim.js`, then restart the server.

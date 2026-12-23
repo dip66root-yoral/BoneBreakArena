@@ -1,0 +1,220 @@
+/*
+ * server.js: serves the game files and referees online matches.
+ *
+ * Players only ever send their button presses. The server runs the real fight and
+ * sends the result back 20 times a second, so nobody can fake their health or position.
+ */
+const path = require("path");
+const http = require("http");
+const { randomInt } = require("crypto");
+const express = require("express");
+const { Server } = require("socket.io");
+const Sim = require("./public/sim.js");
+
+const PORT = process.env.PORT || 3000;
+const TICK_MS = 1000 / 60;
+const SNAPSHOT_EVERY = 3;       // ticks between updates sent to the players
+const MAX_INPUTS_AHEAD = 120;   // ignore button presses claiming to be from the far future
+const MAX_ROOMS = 500;
+const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no I, O, 0 or 1: easy to misread
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { maxHttpBufferSize: 1e4 });
+
+app.use(express.static(path.join(__dirname, "public")));
+app.use("/vendor", express.static(path.join(__dirname, "node_modules/three/build"), { maxAge: "1d" }));
+app.use("/fonts", express.static(path.join(__dirname, "node_modules/@fontsource"), { maxAge: "30d" }));
+
+const rooms = new Map(); // code -> room
+let waiting = null;      // the player waiting for a quick match
+
+// ---- Rooms ---------------------------------------------------------------
+
+function createRoom(isPrivate) {
+  if (rooms.size >= MAX_ROOMS) return null;
+  let code;
+  do {
+    code = Array.from({ length: 4 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
+  } while (rooms.has(code));
+  const room = {
+    code, isPrivate, phase: "waiting", players: [null, null],
+    picks: [{ char: 0, locked: false }, { char: 3, locked: false }],
+    rematch: [false, false], match: 0, state: null, inputs: null, events: [],
+  };
+  rooms.set(code, room);
+  return room;
+}
+
+function join(room, socket) {
+  const slot = room.players.indexOf(null);
+  room.players[slot] = socket;
+  socket.data.room = room;
+  socket.data.slot = slot;
+  socket.join(room.code);
+  if (room.players.every(Boolean)) room.phase = "select";
+  sendRoom(room);
+}
+
+function leave(socket) {
+  if (waiting === socket) waiting = null;
+  const room = socket.data.room;
+  if (!room) return;
+  socket.data.room = null;
+  socket.leave(room.code);
+  // A match needs both players, so the room closes when either one leaves.
+  rooms.delete(room.code);
+  for (const other of room.players) {
+    if (!other || other === socket) continue;
+    other.data.room = null;
+    other.leave(room.code);
+    other.emit("opponentLeft");
+  }
+}
+
+function sendRoom(room) {
+  room.players.forEach((socket, slot) => {
+    if (socket) socket.emit("room", {
+      code: room.code, isPrivate: room.isPrivate, phase: room.phase, slot,
+      picks: room.picks, rematch: room.rematch,
+    });
+  });
+}
+
+function startMatch(room) {
+  room.phase = "fight";
+  room.match++;
+  room.state = Sim.createMatch(room.picks[0].char, room.picks[1].char);
+  room.inputs = [0, 1].map(() => ({ byFrame: new Map(), last: 0, late: 0, newest: 0 }));
+  room.events = [];
+  io.to(room.code).emit("start", { match: room.match, chars: room.picks.map(p => p.char) });
+}
+
+// ---- Messages from players -------------------------------------------------
+
+io.on("connection", socket => {
+  socket.on("quick", () => {
+    leave(socket);
+    if (waiting && waiting.connected) {
+      const opponent = waiting;
+      const room = createRoom(false);
+      if (!room) return socket.emit("problem", "The server is full. Try again in a minute.");
+      waiting = null;
+      join(room, opponent);
+      join(room, socket);
+    } else {
+      waiting = socket;
+      socket.emit("searching");
+    }
+  });
+
+  socket.on("create", () => {
+    leave(socket);
+    const room = createRoom(true);
+    if (!room) return socket.emit("problem", "The server is full. Try again in a minute.");
+    join(room, socket);
+  });
+
+  socket.on("join", code => {
+    leave(socket);
+    const room = rooms.get(String(code).trim().toUpperCase());
+    if (!room) return socket.emit("problem", "No room has that code. Check it with your friend.");
+    if (room.phase !== "waiting") return socket.emit("problem", "That room already has two players.");
+    join(room, socket);
+  });
+
+  socket.on("leave", () => leave(socket));
+
+  socket.on("pick", pick => {
+    const room = socket.data.room;
+    if (!room || room.phase !== "select" || !pick) return;
+    const mine = room.picks[socket.data.slot];
+    if (mine.locked || !Number.isInteger(pick.char) || !Sim.CHARS[pick.char]) return;
+    mine.char = pick.char;
+    mine.locked = !!pick.locked;
+    sendRoom(room);
+    if (room.picks.every(p => p.locked)) startMatch(room);
+  });
+
+  socket.on("input", msg => {
+    const room = socket.data.room;
+    if (!room || room.phase !== "fight" || !msg || msg.m !== room.match) return;
+    const { f: frame, b: bits } = msg;
+    if (!Number.isInteger(frame) || !Number.isInteger(bits) || bits < 0 || bits > 127) return;
+    const now = room.state.frame, input = room.inputs[socket.data.slot];
+    if (frame > now + MAX_INPUTS_AHEAD) return;
+    if (frame >= input.newest) input.newest = frame;
+    if (frame >= now) input.byFrame.set(frame, bits);
+    else {
+      // Too late for its own frame. Use it on the next one so the press is not lost.
+      input.late |= bits;
+      input.last = bits;
+    }
+  });
+
+  socket.on("rematch", () => {
+    const room = socket.data.room;
+    if (!room || room.phase !== "over") return;
+    room.rematch[socket.data.slot] = true;
+    if (room.rematch.every(Boolean)) {
+      room.phase = "select";
+      room.rematch = [false, false];
+      for (const p of room.picks) p.locked = false;
+    }
+    sendRoom(room);
+  });
+
+  socket.on("lag", reply => { if (typeof reply === "function") reply(); });
+  socket.on("disconnect", () => leave(socket));
+});
+
+// ---- Running the fights ----------------------------------------------------
+
+function takeInput(input, frame) {
+  let bits = input.byFrame.get(frame);
+  if (bits === undefined) bits = input.last; // nothing arrived yet: assume they still hold the same buttons
+  else input.last = bits;
+  input.byFrame.delete(frame);
+  bits |= input.late;
+  input.late = 0;
+  return bits;
+}
+
+function tickRoom(room) {
+  const s = room.state, frame = s.frame;
+  const used = room.inputs.map(input => takeInput(input, frame));
+  room.events.push(...Sim.step(s, used[0], used[1]));
+
+  const over = s.phase === "over";
+  if (over) room.phase = "over";
+  if (over || s.frame % SNAPSHOT_EVERY === 0) {
+    room.players.forEach((socket, slot) => socket.emit("snap", {
+      m: room.match, s, held: used, ev: room.events,
+      // How early this player's presses are arriving. Their browser uses it to stay in step.
+      ahead: room.inputs[slot].newest - frame,
+    }));
+    room.events = [];
+  }
+  if (over) sendRoom(room);
+}
+
+let last = performance.now(), owed = 0;
+setInterval(() => {
+  const now = performance.now();
+  owed = Math.min(owed + now - last, 250);
+  last = now;
+  while (owed >= TICK_MS) {
+    owed -= TICK_MS;
+    for (const room of rooms.values()) if (room.phase === "fight") tickRoom(room);
+  }
+}, 5);
+
+server.on("error", e => {
+  if (e.code !== "EADDRINUSE") throw e;
+  console.log(`Port ${PORT} is already in use. Bonebreak Arena may be running in another window: try http://localhost:${PORT}`);
+  process.exit(1);
+});
+server.listen(PORT, () => {
+  console.log(`Bonebreak Arena is open: http://localhost:${PORT}`);
+  console.log("Press Ctrl+C to stop.");
+});

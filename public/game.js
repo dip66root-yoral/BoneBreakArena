@@ -1,0 +1,1335 @@
+/*
+ * game.js: the game around the fight. Keyboard, sound, effects, menus and online play.
+ *
+ * The rules of the fight live in sim.js, the 3D world in stage.js, the fighters' bodies in
+ * fighters.js. This file feeds presses to the rules, tells the stage what to show, and draws
+ * sparks, slashes, health bars and words on a flat layer on top.
+ *
+ * Contents: 1 Setup  2 Input  3 Sound  4 Effects  5 Poses  6 Fighter views  7 Attack effects
+ *           8 Camera and scene  9 Fight display  10 Fight control  11 Online  12 Screens  13 Loop
+ */
+"use strict";
+
+// ===== 1. Setup =============================================================
+
+const $ = id => document.getElementById(id);
+const canvas = $("game"), hudCanvas = $("hud"), stage = $("stage");
+const fxCtx = canvas.getContext("2d"), hudCtx = hudCanvas.getContext("2d");
+let ctx = fxCtx; // where drawing goes right now: the effects layer, or the display layer while drawHud runs
+const W = 1280, H = 720, GROUND = 610, TICK = 1000 / 60, TAU = Math.PI * 2;
+const { CHARS, IN } = Sim;
+const params = new URLSearchParams(location.search);
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+const rgba = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
+
+const BONE = "#ece2d0", DISPLAY = '"Grenze Gotisch", Georgia, serif', BODY = '"Saira Semi Condensed", "Segoe UI", sans-serif';
+
+// Card color, attack glow and dust color for each fighter.
+const LOOKS = [
+  { card: "#c8463a", glow: "#ff5a45" }, { card: "#4fae78", glow: "#5fe39a" }, { card: "#e8743b", glow: "#ff8a35" }, { card: "#9a76c9", glow: "#b98cff" }, { card: "#7fb8d6", glow: "#9be4ff" },
+  { card: "#c9a02f", glow: "#ffc94a" }, { card: "#6f8fe0", glow: "#a9c8ff" }, { card: "#b0563a", glow: "#ff7a50" }, { card: "#9fb23f", glow: "#c4e05a" }, { card: "#e0862f", glow: "#ffa23a" },
+];
+const world3d = new Stage($("world"));
+
+let hudKey = ""; // what the display layer shows now; it is only drawn again when this changes
+function fit() {
+  const scale = Math.min(innerWidth / W, innerHeight / H);
+  stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
+  const sharp = clamp(scale * (devicePixelRatio || 1), 0.6, 1.5), soft = Math.min(sharp, world3d.mode === "low" || world3d.quality < 0.8 ? 0.75 : 1.25);
+  canvas.width = Math.round(W * soft); canvas.height = Math.round(H * soft);
+  hudCanvas.width = Math.round(W * sharp); hudCanvas.height = Math.round(H * sharp); hudKey = "";
+  world3d.resize(W * sharp, H * sharp);
+}
+let fitting = 0;
+addEventListener("resize", () => { clearTimeout(fitting); fitting = setTimeout(fit, 80); });
+try { world3d.mode = localStorage.getItem("graphics") || "auto"; } catch { /* storage is switched off */ }
+fit(); world3d.setMode(world3d.mode);
+
+// ===== 2. Input =============================================================
+
+const KEYS = [
+  { LEFT: ["KeyA"], RIGHT: ["KeyD"], UP: ["KeyW"], DOWN: ["KeyS"], LIGHT: ["KeyF"], HEAVY: ["KeyG"], SPECIAL: ["KeyH"] },
+  { LEFT: ["ArrowLeft"], RIGHT: ["ArrowRight"], UP: ["ArrowUp"], DOWN: ["ArrowDown"], LIGHT: ["KeyK", "Numpad1"], HEAVY: ["KeyL", "Numpad2"], SPECIAL: ["Semicolon", "Numpad3"] },
+];
+const held = new Set();   // keys down right now
+const tapped = new Set(); // keys pressed since the last tick, so very quick taps still count
+
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.code.startsWith("Arrow") || (e.code === "Space" && game)) e.preventDefault();
+  if (!e.repeat) { held.add(e.code); tapped.add(e.code); onKey(e); }
+});
+addEventListener("keyup", e => held.delete(e.code));
+addEventListener("blur", () => { held.clear(); tapped.clear(); });
+
+function readKeys(set) {
+  let bits = 0;
+  for (const name in KEYS[set]) if (KEYS[set][name].some(k => held.has(k) || tapped.has(k))) bits |= IN[name];
+  return bits;
+}
+
+function readPad(index) {
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  const p = pads[index];
+  if (!p) return 0;
+  const on = i => p.buttons[i] && p.buttons[i].pressed, [x = 0, y = 0] = p.axes;
+  return (x < -0.45 || on(14) ? IN.LEFT : 0) | (x > 0.45 || on(15) ? IN.RIGHT : 0) |
+         (y < -0.55 || on(12) || on(0) ? IN.UP : 0) | (y > 0.5 || on(13) || on(4) ? IN.DOWN : 0) |
+         (on(2) ? IN.LIGHT : 0) | (on(3) ? IN.HEAVY : 0) | (on(1) || on(5) ? IN.SPECIAL : 0);
+}
+
+const readSolo = () => readKeys(0) | readKeys(1) | readPad(0);
+const readPlayer = i => readKeys(i) | readPad(i);
+
+// ===== 3. Sound =============================================================
+// audio-manager.js mixes and plays, sounds.js makes the sounds, announcer.js speaks. Here we only say what happened.
+
+const audio = new AudioManager(), announcer = new Announcer(audio);
+const speakAnnouncer = (text, options) => announcer.speak(text, options); // for example speakAnnouncer("Round 1", { dramatic: true })
+const THROAT = [0.95, 1.12, 0.64, 1.22, 1.06, 1.16, 0.88, 0.74, 0.84, 1.1]; // how deep each fighter's voice is: below 1 is deeper
+const wakeSound = () => { const first = !audio.ctx; audio.wake(); if (first && audio.ctx) announcer.prepare(); };
+addEventListener("pointerdown", wakeSound, true);
+addEventListener("keydown", wakeSound, true);
+const sideOf = x => (x - cam.x) / 640;
+const play = (name, x) => audio.play(name, { pan: x === undefined ? 0 : sideOf(x), to: audio.fight });
+// Who is making the sound: where they stand and how deep their voice is
+const speaker = i => { const f = game.s.f[i]; return { pan: sideOf(f.x), throat: THROAT[f.char] }; };
+const strike = i => audio.strike(CHARS[game.s.f[i].char].id, speaker(i));
+// Specials that are a rush, not a shot, have no event of their own when they are let loose
+function hearRushes(s) {
+  s.f.forEach((f, i) => {
+    const sp = CHARS[f.char].sp;
+    if (sp.dash && f.st === "attack" && f.move === "special" && f.t >= sp.startup && views[i].rushed !== f.seq) { views[i].rushed = f.seq; strike(i); }
+  });
+}
+
+// ===== 4. Effects ===========================================================
+
+let bits = [], popups = [], lights = [], shake = 0;
+
+// Soft round glow, drawn once per color and then reused.
+const glowCache = {};
+function glowSprite(color) {
+  if (glowCache[color]) return glowCache[color];
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d"), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, rgba(color, 1)); r.addColorStop(0.25, rgba(color, 0.55));
+  r.addColorStop(0.6, rgba(color, 0.14)); r.addColorStop(1, rgba(color, 0));
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  return (glowCache[color] = c);
+}
+function glow(x, y, r, color, alpha = 1, squash = 1) {
+  if (alpha <= 0) return;
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(glowSprite(color), x - r, y - r * squash, r * 2, r * 2 * squash);
+  ctx.globalAlpha = 1;
+}
+
+function addBit(kind, x, y, vx, vy, life, size, color) {
+  if (bits.length < 450) bits.push({ kind, x, y, vx, vy, life, max: life, size, color });
+}
+function sparks(x, y, dir, n, speed, color) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(-1.1, 1.1), v = rand(0.3, 1) * speed;
+    addBit("spark", x, y, Math.cos(a) * v * dir, Math.sin(a) * v - 2, rand(10, 24), rand(1.5, 3.5), i % 3 ? color : "#fff3df");
+  }
+}
+function ink(x, y, dir, n, speed) {
+  for (let i = 0; i < n; i++) addBit("ink", x, y, dir * rand(1, speed), rand(-speed, speed * 0.3), rand(18, 36), rand(1, 3.6), i % 3 ? "#6a0907" : "#8f120c");
+}
+function dust(x, n, spread) {
+  for (let i = 0; i < n; i++) addBit("dust", x + rand(-20, 20), rand(-6, 2), rand(-spread, spread), rand(-1.6, -0.2), rand(18, 36), rand(8, 20), "#8c7a72");
+}
+function ring(x, y, size, color, flat) { addBit(flat ? "flatring" : "ring", x, y, 0, 0, 18, size, color); }
+function flash(x, y, r, color, life = 16) { lights.push({ x, y, r, color, life, max: life }); }
+function popup(x, y, text, size, color) { popups.push({ x: x + rand(-14, 14), y, text, size, color, life: 48 }); }
+function clearEffects() { bits = []; popups = []; lights = []; shake = 0; }
+
+function updateEffects() {
+  for (const b of bits) {
+    b.life--; b.x += b.vx; b.y += b.vy;
+    if (b.kind === "spark") { b.vx *= 0.9; b.vy = b.vy * 0.9 + 0.35; }
+    else if (b.kind === "ink") {
+      b.vx *= 0.96; b.vy += 0.6;
+      if (b.y > 0) { b.y = 0; b.vx = b.vy = 0; }
+    } else if (b.kind === "ember") { b.vx += rand(-0.15, 0.15); b.vy -= 0.04; }
+    else { b.vx *= 0.93; b.vy *= 0.95; }
+  }
+  bits = bits.filter(b => b.life > 0);
+  for (const p of popups) { p.life--; p.y -= p.life > 38 ? 1.8 : 0.35; }
+  popups = popups.filter(p => p.life > 0);
+  for (const l of lights) l.life--;
+  lights = lights.filter(l => l.life > 0);
+  shake *= 0.86;
+}
+
+function drawBits() {
+  for (const b of bits) {
+    const t = b.life / b.max;
+    if (b.kind === "ink") {
+      ctx.globalAlpha = Math.min(1, t * 2);
+      ctx.fillStyle = b.color;
+      const wet = b.y === 0, long = Math.min(3, 1 + Math.hypot(b.vx, b.vy) * 0.16); // drops stretch as they fly and spread where they land
+      ctx.beginPath(); ctx.ellipse(b.x, b.y, b.size * (wet ? 2.2 : long), b.size * (wet ? 0.45 : 0.8), wet ? 0 : Math.atan2(b.vy, b.vx), 0, TAU); ctx.fill();
+    } else if (b.kind === "dust") glow(b.x, b.y, b.size * (2.4 - t), b.color, t * 0.35);
+  }
+  ctx.globalCompositeOperation = "lighter";
+  for (const b of bits) {
+    const t = b.life / b.max;
+    if (b.kind === "spark") {
+      ctx.globalAlpha = t; ctx.strokeStyle = b.color; ctx.lineWidth = b.size * t; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 2.4, b.y - b.vy * 2.4); ctx.stroke();
+    } else if (b.kind === "ember") glow(b.x, b.y, b.size * 2.5, b.color, t);
+    else if (b.kind === "ring" || b.kind === "flatring") {
+      const r = b.size * (1 - 0.7 * t * t);
+      ctx.globalAlpha = t * 0.8; ctx.strokeStyle = b.color; ctx.lineWidth = 0.8 + 2.6 * t;
+      ctx.beginPath(); ctx.ellipse(b.x, b.y, r, b.kind === "ring" ? r : r * 0.2, 0, 0, TAU); ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+}
+
+function drawPopups() {
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  for (const p of popups) {
+    const pop = 1 + Math.max(0, p.life - 40) * 0.09;
+    ctx.globalAlpha = Math.min(1, p.life / 14);
+    ctx.font = `700 ${p.size * pop * 1.15}px ${DISPLAY}`;
+    ctx.lineWidth = 4; ctx.strokeStyle = "rgba(12,8,10,.8)";
+    ctx.strokeText(p.text, p.x, p.y);
+    ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function frost(x, n) { for (let i = 0; i < n; i++) addBit("ember", x + rand(-45, 45), -rand(0, 170), rand(-1.5, 1.5), rand(-1, 1.5), rand(24, 60), rand(1.5, 5), i % 2 ? "#bfeaff" : "#ffffff"); }
+
+// Just above a fighter's head, wherever it is right now.
+function overhead(i) {
+  const j = views[i].joints, c = game.s.f[i].char;
+  return game.s.f[i].y + Math.min(-70, j ? j.head.y - 30 : -190) - (c === 4 || c === 7 ? 28 : c === 3 || c === 5 ? 24 : 14); // room for antlers, horns, ears and bells
+}
+
+// Turns something that happened in the simulation into sound and light.
+function showEvent(e) {
+  if (game.seen.has(e.key)) return; // online, the same event can arrive twice
+  game.seen.add(e.key);
+  hearRushes(game.s); // the rush is heard before the blow it lands
+  const f = e.i === undefined ? null : game.s.f[e.i];
+  const look = f ? views[e.i].look : LOOKS[0];
+  if (e.k === "swing") { const m = CHARS[f.char].moves[f.move]; audio.swing({ ...speaker(e.i), heavy: e.heavy, startup: m ? m.startup : 7 }); }
+  else if (e.k === "special") {
+    audio.call(CHARS[f.char].id, speaker(e.i));
+    flash(f.x, f.y - 90, 420, look.glow, 40);
+    ring(f.x, f.y - 90, 170, look.glow);
+    for (let i = 0; i < 26; i++) addBit("ember", f.x + rand(-60, 60), f.y - rand(0, 180), rand(-1, 1), rand(-3, -0.5), rand(24, 50), rand(1.5, 4), look.glow);
+  } else if (e.k === "hit") {
+    audio.hit({ damage: e.dmg, heavy: e.heavy || e.special, launch: f.st === "attack" && f.move === "launch", combo: e.combo, stop: game.s.freeze / 60, pan: sideOf(e.x), throat: speaker(1 - e.i).throat });
+    sparks(e.x, e.y, e.dir, e.heavy ? 26 : 12, e.heavy ? 17 : 11, look.glow);
+    ink(e.x, e.y, e.dir, e.heavy ? 24 : 9, e.heavy ? 12 : 8);
+    flash(e.x, e.y, e.heavy ? 150 : 90, look.glow, e.heavy ? 12 : 7);
+    ring(e.x, e.y, e.heavy ? 40 : 22, look.glow);
+    if (e.heavy) { shake = Math.max(shake, e.special ? 20 : 13); }
+    const hurt = game.s.f[1 - e.i], above = overhead(1 - e.i); // numbers sit above the head, clear of both bodies
+    popup(hurt.x, above, String(e.dmg), e.heavy ? 30 : 22, e.heavy ? "#ffd9a0" : BONE);
+    if (game.s.f[1 - e.i].st === "frozen") { play("freeze", e.x); popup(hurt.x, above - 34, "Frozen", 30, "#bfeaff"); frost(e.x, 40); }
+    if (e.counter) popup(hurt.x, above - 32, "Counter", 24, "#ff9a6b");
+    if (e.armored) popup(hurt.x, above - 32, "Armored", 24, "#ffb066");
+    views[1 - e.i].flash = e.heavy ? 7 : 4;
+    const side = hudCombo[e.i];
+    if (e.combo > 1) { side.count = e.combo; side.dmg = game.s.f[1 - e.i].comboDmg; side.life = 90; side.pop = 1; }
+  } else if (e.k === "block") {
+    audio.block({ heavy: e.heavy || e.special, pan: sideOf(e.x) });
+    sparks(e.x, e.y, -e.dir, 7, 8, "#d9d2c4");
+    ring(e.x, e.y, e.heavy ? 40 : 26, "#cfc6b6");
+    if (e.heavy) shake = Math.max(shake, 5);
+  } else if (e.k === "guardbreak") {
+    play("shatter", e.x);
+    sparks(e.x, e.y, e.dir, 34, 18, "#f4e6c8");
+    ring(e.x, e.y, 80, "#f4e6c8");
+    popup(e.x, -215, "Guard broken", 34, "#ffcf8a");
+    shake = 15;
+  } else if (e.k === "fire") {
+    strike(e.i);
+    if (e.kind === "wave") {
+      shake = 18; dust(e.x, 22, 9);
+      ring(e.x, 0, 300, look.glow, true);
+      flash(e.x, -20, 460, look.glow, 26);
+      for (let i = 0; i < 24; i++) addBit("ember", e.x + rand(-70, 70), rand(-20, 0), rand(-5, 5), rand(-9, -2), rand(20, 46), rand(2, 5), look.glow);
+    }
+    if (e.kind === "pyre") { shake = 9; flash(f.x, -90, 380, look.glow, 24); ring(f.x, 0, 170, look.glow, true); }
+  } else if (e.k === "burst") {
+    const c = e.kind === "bolt" ? "#cfe0ff" : "#ffb347";
+    play(e.kind === "bolt" ? "thunder" : "boom", e.x);
+    shake = Math.max(shake, 17); flash(e.x, -60, 520, c, 22); ring(e.x, 0, 240, c, true); dust(e.x, 18, 8);
+    sparks(e.x, -20, 1, 18, 16, c); sparks(e.x, -20, -1, 18, 16, c);
+    if (e.kind === "bomb") for (let i = 0; i < 34; i++) addBit("ember", e.x + rand(-60, 60), rand(-110, -10), rand(-5, 5), rand(-6, 0), rand(18, 44), rand(4, 13), i % 3 ? "#ff7a22" : "#ffd070");
+  } else if (e.k === "blink") {
+    strike(e.i);
+    for (const x of [e.from, e.x]) {
+      ring(x, -90, 90, look.glow);
+      flash(x, -90, 220, look.glow, 14);
+      for (let i = 0; i < 14; i++) addBit("dust", x + rand(-20, 20), -rand(10, 160), rand(-3, 3), rand(-2, 1), rand(16, 32), rand(12, 24), "#4b3568");
+    }
+  } else if (e.k === "clash") {
+    play("shatter"); ring(e.x, e.y, 160, "#ffffff"); flash(e.x, e.y, 320, look.glow, 20); shake = 10;
+  } else if (e.k === "land") { play("land", f.x); dust(f.x, e.hard ? 14 : 5, e.hard ? 5 : 2.5); if (e.hard) shake = Math.max(shake, 7); }
+  else if (e.k === "jump") dust(f.x, 4, 2);
+  else if (e.k === "nometer") views[e.i].nometer = 30;
+}
+
+// ===== 5. Fighter poses =====================================================
+/*
+ * A pose is 14 angles in degrees. For limbs 0 points down, 90 forward, 180 up.
+ * [lean, head, near arm upper, lower, far arm upper, lower, near leg upper, lower, far leg upper, lower,
+ *  weapon, whole-body turn, twist of the chest towards the camera, how far the elbows stick out]
+ */
+const IDLE = [
+  [12, -4, 34, 98, 52, 104, -20, -44, 32, -4, 128, 0, 42, 16],
+  [5, -2, 30, 118, 70, 108, -14, -26, 22, 2, 0, 0, 44, 20],
+  [20, -16, 18, 62, 34, 84, -24, -40, 32, -10, 0, 0, 44, 28],
+  [18, -8, 30, 138, 66, 118, -32, -66, 44, -14, 0, 0, 46, 18],
+  [10, -4, 26, 84, 58, 96, -24, -46, 34, -4, 146, 0, 42, 18],
+  [-3, 8, 8, 78, 60, 142, -18, -34, 26, 4, 0, 0, 50, 34],
+  [14, -8, 32, 132, 62, 112, -26, -48, 36, -8, 0, 0, 44, 20],
+  [22, -10, 24, 96, 42, 108, -26, -42, 34, -8, 0, 0, 40, 30],
+  [6, -2, 26, 72, -34, 30, -16, -30, 24, 2, 104, 0, 38, 14],
+  [10, -6, 20, 150, 84, 126, -28, -56, 38, -8, 0, 0, 48, 26],
+];
+const POSE = {
+  crouch: [24, -14, 74, 160, 66, 156, 20, -84, 84, -22, 172, 0, 30, 14],
+  jump: [12, 0, 70, 112, -34, 16, 74, -32, 12, -52, 150, 0],
+  fall: [4, 0, 100, 130, -60, -20, 34, -20, -16, -46, 160, 0],
+  hit: [-26, -34, 48, 18, -42, -12, 28, 10, -20, -34, 60, 0],
+  air: [-18, -36, 64, 34, -54, -24, 54, 12, 20, -20, 60, -62],
+  down: [0, -6, 20, 36, -24, -44, 14, -10, 2, -14, 30, -90, 30, 40],
+  dizzy: [20, 28, 10, 24, -4, 12, 22, -10, -18, -36, 20, 0],
+  win: [-6, -10, 148, 172, -20, 40, 14, 4, -14, -14, 180, 0],
+  gone: [30, 0, 80, 140, 40, 120, 90, -40, 60, -70, 0, 0],
+};
+// Each attack: [wind-up pose, strike pose]
+const ARMS = {
+  l1: [[-4, 0, -30, 70, 60, 120, 28, -8, -28, -44, 0, 0], [18, 4, 90, 92, 10, 90, 42, -4, -36, -48, 0, 0]],
+  l2: [[14, 0, 50, 100, -50, 60, 36, -8, -32, -46, 0, 0], [26, 6, 20, 90, 92, 94, 46, -6, -40, -52, 0, 0]],
+  low: [[30, 0, 10, 90, 50, 130, 84, -24, 10, -80, 0, 0], [44, -14, 62, 66, 30, 110, 86, -14, -6, -84, 0, 0]],
+  heavy: [[-20, -8, 190, 215, 60, 100, 16, -14, -34, -42, 0, 0], [36, 8, 84, 80, -40, 10, 56, -6, -46, -56, 0, 0]],
+  launch: [[34, -4, -20, 30, 40, 110, 84, -28, 16, -76, 0, 0], [-8, -16, 168, 172, -30, 20, 20, -8, -30, -42, 0, 0]],
+  airL: [[0, 0, 0, 80, 30, 110, 72, -36, 20, -60, 0, 0], [28, 0, 72, 70, -30, 20, 60, -40, 10, -64, 0, 0]],
+  airH: [[-22, -6, 190, 210, 120, 160, 70, -40, 10, -70, 0, 0], [42, 0, 62, 56, 40, 60, 40, -40, -10, -66, 0, 0]],
+};
+const SWORD = {
+  l1: [[-6, 0, 150, 205, 70, 120, 28, -8, -30, -45, 245, 0], [20, 4, 84, 90, 40, 80, 42, -4, -36, -50, 86, 0]],
+  l2: [[24, 6, 24, 40, 10, 60, 40, -8, -34, -48, 10, 0], [6, -4, 112, 118, 60, 100, 40, -4, -34, -48, 128, 0]],
+  low: [[30, 0, 100, 160, 70, 140, 84, -24, 10, -80, 200, 0], [44, -12, 68, 74, 30, 80, 88, -14, -8, -84, 78, 0]],
+  heavy: [[-20, -10, 186, 208, 170, 200, 14, -14, -34, -42, 250, 0], [36, 8, 70, 72, 60, 74, 58, -6, -48, -58, 66, 0]],
+  launch: [[36, 0, 4, 20, 10, 50, 84, -28, 16, -76, -30, 0], [-10, -18, 164, 172, 60, 100, 22, -8, -30, -42, 176, 0]],
+  airL: [[-4, 0, 140, 190, 40, 110, 72, -36, 20, -60, 220, 0], [26, 0, 66, 70, 20, 60, 60, -40, 10, -64, 62, 0]],
+  airH: [[-24, -8, 190, 215, 170, 200, 70, -40, 10, -70, 250, 0], [42, 0, 56, 52, 50, 60, 40, -40, -10, -66, 48, 0]],
+  special: [[34, -16, -40, 20, 50, 80, 74, -20, -40, -74, -80, 0], [40, -20, 88, 90, -60, -50, 74, 4, -64, -80, 90, 0]],
+};
+const KICK = {
+  l1: [[-6, 0, 70, 140, 30, 110, 80, -30, -10, -20, 0, 0], [-20, -8, 60, 130, -20, 60, 98, 96, -8, -14, 0, 0]],
+  l2: [[-10, 0, 60, 140, 30, 110, 60, -50, -8, -20, 0, 0], [-34, -14, 40, 110, -50, 10, 114, 112, -6, -12, 0, 0]],
+  low: [[30, 0, 70, 150, 20, 60, 90, -20, 30, -70, 0, 0], [6, 0, 50, 120, -50, -30, 76, 78, 60, -70, 0, 0]],
+  heavy: [[20, 0, 80, 140, 40, 120, -30, -80, 20, -10, 0, 0], [-46, -20, 30, 70, -60, -30, 96, 94, -10, -14, 0, 0]],
+  launch: [[34, 0, 60, 120, 20, 60, 60, -50, 30, -60, 0, 0], [-46, -20, 10, 40, -70, -60, 158, 160, -8, -12, 0, 0]],
+  airL: [[10, 0, 70, 140, 30, 110, 80, -40, 40, -50, 0, 0], [-14, 0, 60, 120, -40, 20, 74, 72, 40, -60, 0, 0]],
+  airH: [[-10, 0, 90, 140, 40, 110, 140, 60, 30, -60, 0, 0], [-10, 0, 60, 100, -60, -20, 72, 66, 20, -70, 0, 0]],
+  special: [[30, 0, 80, 140, 40, 120, 90, -40, 60, -70, 0, 0], [-40, -10, 40, 90, -70, -40, 92, 90, 50, -60, 0, 0]],
+};
+// Attacks swing the shoulders: turned out while winding up, whipped through on the strike.
+for (const [set, wind, hit] of [[ARMS, 66, -26], [SWORD, 62, -14], [KICK, 30, 58]]) for (const k in set) { set[k][0].push(wind, 18); set[k][1].push(k === "launch" ? hit + 34 : hit, 14); }
+for (const k in POSE) if (POSE[k].length < 14) POSE[k].push(26, 24);
+const LEAN = { // specials with a pose of their own
+  frost: [[-8, -6, 60, 150, 70, 150, -20, -40, 30, -4, 150, 0, 50, 14], [24, 2, 84, 88, 88, 92, -44, -54, 50, -4, 60, 0, -10, 20]],
+  bomb: [[-18, 0, 200, 230, 80, 100, -26, -40, 30, 0, 0, 0, 70, 20], [30, 0, 96, 84, -40, 10, -46, -56, 48, -4, 0, 0, -20, 20]],
+  bolt: [[20, -20, -20, 70, 10, 90, -26, -50, 38, -12, 0, 0, 40, 24], [-12, -16, 164, 176, 156, 172, -26, -34, 28, 2, 0, 0, 24, 34]],
+  cloud: [[-4, 0, 120, 160, -20, 40, -20, -34, 26, 0, 190, 0, 60, 16], [26, 6, 70, 60, -40, 0, -42, -52, 46, -4, 60, 0, -10, 18]],
+  ram: [[30, -20, -30, 50, 10, 100, -40, -60, 56, -20, 0, 0, 40, 30], [58, -34, 40, 120, 30, 110, -50, -80, 60, 0, 0, 0, -6, 34]],
+  pyre: [[34, -14, 20, 60, 30, 70, 20, -80, 80, -24, 0, 0, 30, 30], [-6, -10, 165, 175, 150, 170, 60, -30, 4, -20, 0, 0, 20, 40]],
+};
+const specialPose = c => { const s = c.moves.special; return s.ram ? LEAN.ram : s.rise ? LEAN.pyre : LEAN[s.shot] || POSES[c.style].special; };
+const POSES = {
+  sword: SWORD, kick: KICK,
+  fist: { ...ARMS, special: [[-22, -14, 178, 186, 170, 180, 24, -12, -28, -36, 0, 0, 50, 20], [62, 10, 40, 14, 30, 10, 72, -22, -20, -66, 0, 0, 10, 26]] },
+  cast: { ...ARMS, special: [[-12, -10, 150, 176, 130, 170, 16, -4, -18, -22, 0, 0, 55, 24], [16, 4, 92, 90, 80, 88, 34, -4, -30, -40, 0, 0, 6, 14]] },
+};
+
+function targetPose(f, clock) {
+  const c = CHARS[f.char];
+  if (f.st === "attack") {
+    const m = c.moves[f.move], [wind, strike] = m.special ? specialPose(c) : POSES[c.style][f.move];
+    if (f.t < m.startup - 2) return [wind, 0.42];
+    if (f.t < m.startup + m.active + 4) return [strike, 0.72];
+    return [IDLE[f.char], 0.16];
+  }
+  if (f.st === "walk") { // the legs come from footwork() below
+    const p = IDLE[f.char].slice(), dir = Math.sign(f.vx) * f.face || 1;
+    p[0] += 5 * dir; p[1] -= 4 * dir;
+    return [p, 0.18];
+  }
+  if (f.st === "jump") return [f.vy < 0 ? POSE.jump : POSE.fall, 0.25];
+  if (f.st === "crouch" || f.st === "block") {
+    const p = POSE.crouch.slice();
+    if (f.st === "block") { p[0] -= 14; p[1] -= 10; p[12] = 8; }
+    return [p, 0.45];
+  }
+  if (f.st === "frozen") return [POSE.hit, f.t < 3 ? 0.4 : 0];
+  if (f.st === "hit") return [f.y < 0 || f.launched ? POSE.air : POSE.hit, 0.5];
+  if (f.st === "ko") return [f.y < 0 ? POSE.air : POSE.down, 0.16];
+  if (f.st === "down") return [POSE.down, 0.4];
+  if (f.st === "getup") return [POSE.crouch, 0.22];
+  if (f.st === "win") return [POSE.win, 0.12];
+  if (f.st === "dizzy") {
+    const p = POSE.dizzy.slice(), s = Math.sin(clock * 0.1);
+    p[0] += 12 * s; p[1] += 16 * Math.cos(clock * 0.1);
+    return [p, 0.2];
+  }
+  // On guard: slow breathing, and hands that drift a little out of step with each other
+  const p = IDLE[f.char].slice(), [pace, , loose] = MANNER[f.char], t = clock * pace, b = Math.sin(t * 0.05 + f.char);
+  p[0] += 0.7 * b + 1.1 * Math.sin(t * 0.021); p[1] -= 0.9 * b + 1.1 * Math.sin(t * 0.021);
+  p[2] += loose * (1.6 * b + 1.8 * Math.sin(t * 0.031 + 1)); p[3] += loose * 2.4 * Math.sin(t * 0.05 + f.char - 0.7);
+  p[4] += loose * (1.4 * b + 1.8 * Math.sin(t * 0.027 + 4)); p[5] += loose * 2 * Math.sin(t * 0.05 + f.char - 1.1);
+  p[10] += loose * 2 * Math.sin(t * 0.031 + 2); p[12] += 2.4 * Math.sin(t * 0.021 + 0.6);
+  return [p, 0.14];
+}
+
+// How each fighter carries themselves: [pace, how far they shift their weight, how loose their hands are]
+const MANNER = [[0.9, 3.2, 0.8], [0.8, 2.6, 1.3], [0.62, 4.6, 0.8], [1.25, 4.2, 1], [0.9, 3, 0.9], [1.35, 5, 1.8], [1, 3.4, 1], [0.72, 4.4, 0.8], [0.8, 2.4, 0.9], [1.15, 4.4, 1.5]];
+
+/*
+ * Keeps the feet on the ground. A foot that carries weight stays exactly where it was put while the
+ * hips move over it, and it only moves by being lifted and set down again. The knees bend to fit.
+ */
+const STEP_COS = [Math.cos(9 * Math.PI / 180), Math.cos(5 * Math.PI / 180)];
+function footwork(v, f, move) {
+  const d = v.body.d, T = d.thigh * STEP_COS[0], S = d.shin * STEP_COS[1], idle = IDLE[f.char], RAD = Math.PI / 180;
+  const home = [6, 8].map(k => 0.86 * (T * Math.sin(idle[k] * RAD) + S * Math.sin(idle[k + 1] * RAD)));
+  const reach = (T + S) * 0.972, tall = Math.min(...home.map(x => Math.sqrt(reach * reach - (Math.abs(x) + 5) ** 2)));
+  const on = f.st === "idle" || f.st === "walk";
+  v.plant += ((on ? 1 : 0) - v.plant) * (on ? 0.22 : 0.5);
+  if (!on && v.plant < 0.02) { v.plant = 0; v.feet = home.map(x => ({ x, up: 0, step: null })); return 0; }
+
+  const stride = (T + S) * 1.3, [pace, sway] = MANNER[f.char], t = v.clock * pace;
+  if (f.st === "walk" && move) {
+    v.gait = (v.gait + Math.abs(move) / stride) % 1;
+    v.feet.forEach((o, i) => {
+      const p = (v.gait + i * 0.5) % 1, dir = Math.sign(move), hold = 0.6, A = stride * hold / 2;
+      const x = p < hold ? A - 2 * A * p / hold : -A + 2 * A * ease((p - hold) / (1 - hold));
+      const want = home[i] + dir * x, near = Math.abs(want - o.x) < 6 + Math.abs(move) * 1.5;
+      o.x = near ? want : o.x + (want - o.x) * 0.35;
+      o.up += ((p < hold ? 0 : 11 * Math.sin(Math.PI * (p - hold) / (1 - hold))) - o.up) * 0.6;
+      o.step = null;
+    });
+  } else {
+    const busy = v.feet.some(o => o.step);
+    v.feet.forEach((o, i) => {
+      if (!o.step) { o.x -= move; o.up *= 0.6; if (!busy && Math.abs(o.x - home[i]) > 5 && !v.feet[1 - i].step) o.step = { from: o.x, t: 0 }; }
+      if (o.step) { const q = Math.min(1, (o.step.t += 1 / 9)); o.x = lerp(o.step.from, home[i], ease(q)); o.up = 7 * Math.sin(Math.PI * q); if (q >= 1) { o.step = null; o.up = 0; } }
+    });
+  }
+  const shift = sway * (0.75 * Math.sin(t * 0.023) + 0.25 * Math.sin(t * 0.041 + 2)), walk = f.st === "walk" ? 1 : 0;
+  v.sink += ((walk ? 2 + 1.2 * Math.sin(v.gait * TAU * 2) : 1 + 0.35 * Math.sin(t * 0.05 + f.char)) - v.sink) * 0.2;
+  v.feet.forEach((o, i) => { // two-bone reach from the hip to the foot
+    let x = o.x - shift, y = tall - v.sink - o.up, r = Math.hypot(x, y); const far = (T + S) * 0.995;
+    if (r > far) { x *= far / r; y *= far / r; r = far; }
+    const a = Math.atan2(x, y) + Math.acos(clamp((T * T + r * r - S * S) / (2 * T * r), -1, 1)), b = Math.atan2(x - T * Math.sin(a), y - T * Math.cos(a)), k = 6 + i * 2;
+    v.legs[i * 2] = lerp(v.pose[k], a / RAD, v.plant); v.legs[i * 2 + 1] = lerp(v.pose[k + 1], b / RAD, v.plant);
+  });
+  return shift * v.plant;
+}
+const ease = t => t * t * (3 - 2 * t);
+
+// ===== 6. Fighter views ====================================================
+// Everything we remember about a fighter only to show them.
+
+const bodies = {}; // 3D bodies are kept and reused: "char:side"
+function bodyFor(char, side, alt) {
+  const key = `${char}:${side}:${alt}`;
+  return (bodies[key] ??= world3d.make(char, alt));
+}
+function hideBodies() { for (const k in bodies) bodies[k].root.visible = false; }
+
+function makeView(char, side, alt) {
+  return { char, side, look: LOOKS[char], body: bodyFor(char, side, alt), pose: IDLE[char].slice(), clock: 0, lastX: null, streak: [],
+           px: 0, py: 0, ox: 0, oy: 0, flash: 0, nometer: 0, ice: 0, joints: null,
+           plant: 0, gait: 0, sink: 1, legs: [0, 0, 0, 0], feet: [{ x: 0, up: 0, step: null }, { x: 0, up: 0, step: null }] };
+}
+
+function updateView(v, f, frozen) {
+  v.clock++;
+  if (v.flash > 0) v.flash--;
+  if (v.nometer > 0) v.nometer--;
+  v.ice = f.st === "frozen" ? 1 : v.ice * 0.8;
+  const [target, rate] = targetPose(f, v.clock), k = frozen && f.st !== "attack" ? rate * 0.5 : rate;
+  for (let i = 0; i < 14; i++) v.pose[i] += (target[i] - v.pose[i]) * k;
+  const move = v.lastX === null || Math.abs(f.x - v.lastX) > 60 ? 0 : (f.x - v.lastX) * f.face;
+  v.lastX = f.x;
+  const shift = footwork(v, f, move), full = v.pose.slice();
+  if (v.plant > 0) for (let i = 0; i < 4; i++) full[6 + i] = v.legs[i];
+  const lively = f.st === "ko" || f.st === "frozen" ? 0 : f.st === "idle" ? 1 : 1.6;
+  v.body.setPose(full, v.clock, move * 0.9, shift, lively * Math.sin(v.clock * MANNER[f.char][0] * 0.05 + f.char));
+  const P = v.body.pose3.p, at = i => ({ x: P[i].x, y: -P[i].y });
+  v.joints = { haF: at(7), haB: at(10), head: at(4), chest: at(2), hip: at(0), ftF: at(13), ftB: at(16) };
+
+  const m = f.st === "attack" ? CHARS[f.char].moves[f.move] : null;
+  v.hidden = !!(m && m.blink && f.t >= 4 && f.t < m.startup - 3);
+  if (!frozen && m && m.dash && f.t >= m.startup - 1 && f.t < m.startup + m.active) v.streak.push({ x: f.x, y: f.y, life: 16 });
+  for (const s of v.streak) s.life--;
+  v.streak = v.streak.filter(s => s.life > 0);
+}
+
+function placeFighter(f, v, alpha) {
+  const x = lerp(v.px, f.x, alpha) + v.ox, y = lerp(v.py, f.y, alpha) + v.oy;
+  v.sx = x; v.sy = y;
+  const jitter = v.ice > 0.9 && f.stun < 26 && !calm ? Math.sin(v.clock * 2.4) * 2 : 0; // about to break free
+  const spin = f.st === "attack" && CHARS[f.char].moves[f.move].rise && f.t > 5 && f.t < 24 ? (f.t - 5) * 0.7 : f.st === "win" ? Math.min(0.75, f.t * 0.04) : 0;
+  world3d.place(v.body, x + jitter, -y, f.face, spin);
+  v.body.root.visible = !v.hidden;
+  const charge = f.st === "attack" && f.move === "special" && f.t < CHARS[f.char].moves.special.startup;
+  const color = v.ice > 0.05 ? "#8fdcff" : charge ? v.look.glow : null;
+  v.body.effect(v.flash > 0 ? Math.min(0.09, v.flash * 0.02) : 0, color, v.ice > 0.05 ? v.ice * 0.75 : charge ? 0.1 + 0.05 * Math.sin(v.clock * 0.5) : 0);
+}
+
+// ===== 7. Attack effects ====================================================
+
+// Sweep shapes for each attack: center height, then start and end angle. "jab" is a straight thrust.
+const ARCS = {
+  sword: { l1: [105, 190, 62], l2: [100, 15, 135], low: [55, 135, 70], heavy: [92, 225, 40], launch: [80, 5, 190], airL: [80, 170, 35], airH: [80, 220, 20] },
+  kick: { l1: "jab", l2: [80, 40, 125], low: [32, 40, 98], heavy: [92, -30, 112], launch: [76, 20, 190], airL: "jab", airH: [90, 200, 40] },
+  fist: { l1: "jab", l2: "jab", low: "jab", heavy: [95, 200, 55], launch: [80, 10, 190], airL: "jab", airH: [85, 210, 30] },
+  cast: { l1: "jab", l2: [105, 160, 55], low: [45, 60, 105], heavy: [95, 215, 45], launch: [80, 5, 185], airL: "jab", airH: [85, 200, 30] },
+};
+
+function drawTrail(f, v, x, y) {
+  if (f.st !== "attack" || v.hidden) return;
+  const c = CHARS[f.char], m = c.moves[f.move], since = f.t - m.startup + 2;
+  if (since < 0 || (m.special && !m.x1) || m.rise) return;
+  const grow = clamp(since / 2.2, 0, 1), fade = clamp(1 - (since - m.active - 2) / 9, 0, 1);
+  if (fade <= 0) return;
+  const kind = m.special ? "jab" : ARCS[c.style][f.move], color = v.look.glow;
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(f.face, 1);
+  ctx.globalCompositeOperation = "lighter";
+  // See-through and in the fighter's own color, fading out behind the leading edge
+  if (kind === "jab") {
+    const h = -(m.y0 + m.y1) / 2, tip = m.x1, back = m.dash ? -190 * grow : 24, thick = m.special ? 17 : m.heavy ? 12 : 7;
+    const g = ctx.createLinearGradient(back, 0, tip, 0); g.addColorStop(0, rgba(color, 0)); g.addColorStop(0.75, rgba(color, 0.7)); g.addColorStop(1, rgba(color, 1));
+    ctx.fillStyle = g;
+    for (const [w, a] of [[2.4, 0.14], [1.2, 0.24], [0.35, 0.5]]) {
+      ctx.globalAlpha = a * fade; ctx.beginPath(); ctx.moveTo(back, h); ctx.quadraticCurveTo(tip * 0.75, h - thick * w, tip, h);
+      ctx.quadraticCurveTo(tip * 0.75, h + thick * w, back, h); ctx.fill();
+    }
+    glow(tip - 8, h, m.special ? 46 : 26, color, 0.45 * fade);
+  } else {
+    const [cy, a0, a1] = kind, D = Math.PI / 180, n = 28, r = m.x1, tail = clamp(grow - 0.85, 0, 1) + (1 - fade) * 0.5;
+    const q0 = lerp(a0, a1, tail), q1 = lerp(a0, a1, grow), low = (90 - Math.max(q0, q1)) * D, span = Math.max(0.01, Math.abs(q1 - q0) / 360), ahead = q1 > q0;
+    const g = ctx.createConicGradient(low, 0, -cy); // 0 is one end of the swing, span the other
+    for (const [u, a] of [[0, 0], [0.45, 0.22], [0.85, 0.75], [1, 1]]) g.addColorStop(ahead ? span * (1 - u) : span * u, rgba(color, a));
+    const q = k => lerp(q0, q1, k / n) * D, edge = (k, rr) => ctx.lineTo(Math.sin(q(k)) * rr, -cy + Math.cos(q(k)) * rr);
+    ctx.fillStyle = ctx.strokeStyle = g; ctx.lineCap = "round";
+    for (const [w, a] of [[1, 0.12], [0.6, 0.16], [0.28, 0.24]]) {
+      ctx.globalAlpha = a * fade; ctx.beginPath();
+      for (let k = 0; k <= n; k++) edge(k, r);
+      for (let k = n; k >= 0; k--) edge(k, r - (m.heavy ? 44 : 27) * w * Math.pow(k / n, 0.8) * (1 - Math.pow(k / n, 14) * 0.8));
+      ctx.fill();
+    }
+    for (const [w, a] of [[9, 0.12], [4, 0.22], [1.4, 0.65]]) { ctx.globalAlpha = a * fade; ctx.lineWidth = w; ctx.beginPath(); for (let k = 0; k <= n; k++) edge(k, r); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+
+
+// Light and particles that belong to each fighter.
+function drawAura(f, v) {
+  if (v.hidden || !v.joints) return;
+  const x = v.sx, y = v.sy, hand = k => [x + v.joints[k].x * f.face, y + v.joints[k].y], m = f.st === "attack" ? CHARS[f.char].moves[f.move] : null;
+  ctx.globalCompositeOperation = "lighter";
+  for (const s of v.streak) { const t = s.life / 16; glow(s.x, s.y - 90, 85, v.look.glow, t * 0.32, 1); glow(s.x, s.y - 60, 120, v.look.glow, t * 0.25, 0.25); }
+  const burning = { 1: 18, 6: 11, 9: 20 }[f.char];
+  if (burning) for (const k of ["haF", "haB"]) {
+    glow(...hand(k), (burning + Math.sin(v.clock * 0.3) * 3) * (m ? 1.5 : 1), v.look.glow, 0.6);
+    if (v.clock % 5 === 0 && f.char !== 6) addBit("ember", ...hand(k), rand(-0.4, 0.4), rand(-1.8, -0.6), 26, f.char === 9 ? 3.5 : 2, v.look.glow);
+    if (f.char === 6 && v.clock % 9 < 2) zigzag(...hand(k), hand(k)[0] + rand(-26, 26), hand(k)[1] + rand(-26, 26), "#cfe0ff", 1.5);
+  }
+  if (f.char === 2 && v.clock % 6 === 0) addBit("ember", x + rand(-35, 35), y - rand(60, 180), rand(-0.4, 0.4), rand(-1.6, -0.5), 34, 2, v.look.glow);
+  if (f.char === 4 && v.clock % 12 === 0) addBit("ember", x + rand(-30, 30), y - rand(40, 180), rand(-0.6, 0.6), rand(0.2, 0.8), 40, 1.6, "#dff4ff");
+  if (m && m.special && f.t < m.startup) for (const k of ["haF", "haB"]) glow(...hand(k), 40 + 10 * Math.sin(v.clock * 0.7), v.look.glow, 0.7);
+  if (m && m.rise && f.t >= m.startup - 2) { // the column of fire
+    const t = f.t - m.startup, k = clamp(1 - (t - m.active) / 12, 0, 1);
+    for (let i = 0; i < 16; i++) { const u = i / 15, a = v.clock * 0.55 + i * 0.75, r = 26 + u * 46; glow(x + Math.cos(a) * r, y + 10 - u * 215, 44 - u * 12, Math.sin(a) > 0 ? "#ff8a2a" : "#ff4a12", 0.6 * k); }
+    if (k > 0.2) for (let i = 0; i < 3; i++) addBit("ember", x + rand(-70, 70), y - rand(0, 200), rand(-3, 3), rand(-6, -2), rand(14, 32), rand(3, 9), i ? "#ff7a22" : "#ffd070");
+  }
+  ctx.globalCompositeOperation = "source-over";
+  if (f.st === "dizzy") for (let i = 0; i < 3; i++) { const a = v.clock * 0.12 + i * TAU / 3; glow(x + v.joints.head.x * f.face + Math.cos(a) * 30, y + v.joints.head.y - 26 + Math.sin(a) * 8, 10, "#ffd98a", 0.9); }
+  if (f.st === "frozen" && v.clock % 4 === 0) frost(x, 1);
+}
+
+function zigzag(x0, y0, x1, y1, color, width, wild = 0.16) {
+  const n = Math.max(3, Math.round(Math.hypot(x1 - x0, y1 - y0) / 26)), size = Math.hypot(x1 - x0, y1 - y0) * wild, pts = [[x0, y0]];
+  for (let i = 1; i < n; i++) pts.push([lerp(x0, x1, i / n) + rand(-size, size) * 0.5, lerp(y0, y1, i / n) + rand(-size, size) * 0.2]);
+  pts.push([x1, y1]);
+  ctx.lineJoin = ctx.lineCap = "round";
+  for (const [w, c, a] of [[width * 5, color, 0.22], [width * 2, color, 0.6], [width * 0.8, "#ffffff", 1]]) { ctx.globalAlpha = a; ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+}
+
+function drawShots(s, clock) {
+  for (const p of s.shots) {
+    const look = views[p.own].look;
+    if (p.kind === "orb") {
+      ctx.globalCompositeOperation = "lighter";
+      glow(p.x, p.y, 92, look.glow, 0.8);
+      for (let i = 1; i < 7; i++) glow(p.x - p.dir * i * 17, p.y + Math.sin(clock * 0.4 + i) * 7, 40 - i * 4, look.glow, 0.5 - i * 0.06);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = "#050806"; ctx.strokeStyle = look.glow; ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, r = 25 + Math.sin(a * 5 + clock * 0.5) * 3.5; ctx.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r); }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      if (clock % 2 === 0) addBit("ember", p.x, p.y + rand(-16, 16), -p.dir * rand(1, 4), rand(-1, 1), 22, 3, look.glow);
+    } else if (p.kind === "frost") {
+      ctx.globalCompositeOperation = "lighter";
+      glow(p.x, p.y, 105, "#7fcfff", 0.6);
+      for (let i = 0; i < 9; i++) { const a = i * 2.4 + clock * 0.09, r = 14 + (i % 3) * 13; glow(p.x + Math.cos(a) * r, p.y + Math.sin(a * 1.3) * r, 40, i % 2 ? "#dff6ff" : "#8fd8ff", 0.42); }
+      ctx.strokeStyle = "#f2fbff"; ctx.lineCap = "round";
+      for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + clock * 0.05; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + Math.cos(a) * 26, p.y + Math.sin(a) * 26); for (const s of [-0.4, 0.4]) { ctx.moveTo(p.x + Math.cos(a) * 15, p.y + Math.sin(a) * 15); ctx.lineTo(p.x + Math.cos(a + s) * 24, p.y + Math.sin(a + s) * 24); } ctx.stroke(); }
+      if (clock % 2 === 0) addBit("ember", p.x - p.dir * 20, p.y + rand(-30, 30), rand(-1, 1), rand(0, 1.5), 40, 2.5, "#dff4ff");
+      ctx.globalCompositeOperation = "source-over";
+    } else if (p.kind === "bomb") {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(clock * 0.2 * p.dir);
+      const g = ctx.createRadialGradient(-5, -6, 1, 0, 0, 15); g.addColorStop(0, "#6b5a50"); g.addColorStop(1, "#120d0d");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 14, 0, TAU); ctx.fill(); ctx.fillStyle = "#9a7236"; ctx.fillRect(-4, -19, 8, 6);
+      ctx.fillStyle = "#c9a02f"; ctx.beginPath(); ctx.moveTo(-6, -2); ctx.lineTo(0, -8); ctx.lineTo(6, -2); ctx.lineTo(0, 7); ctx.fill();
+      ctx.restore();
+      ctx.globalCompositeOperation = "lighter"; const a = clock * 0.2 * p.dir - Math.PI / 2; glow(p.x + Math.cos(a) * 22, p.y + Math.sin(a) * 22, 26 + rand(0, 8), "#ffc060", 1); ctx.globalCompositeOperation = "source-over";
+      addBit("spark", p.x + Math.cos(a) * 22, p.y + Math.sin(a) * 22, rand(-3, 3), rand(-3, 2), 12, 2, "#ffc060");
+    } else if (p.kind === "blast") {
+      const t = p.t / 16; ctx.globalCompositeOperation = "lighter";
+      glow(p.x, -60, 170 * (0.6 + t * 0.6), "#ff7a22", 1 - t); glow(p.x, -60, 100 * (0.7 + t * 0.5), "#ffe0a0", 1 - t); ctx.globalCompositeOperation = "source-over";
+    } else if (p.kind === "bolt") {
+      ctx.globalCompositeOperation = "lighter";
+      if (p.t < Sim.BOLT_DELAY) { const u = p.t / Sim.BOLT_DELAY; glow(p.x, 0, 90, "#a9c8ff", 0.3 + u * 0.6, 0.2); ctx.strokeStyle = "#cfe0ff"; ctx.globalAlpha = u; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, 0, 70 - 34 * u, (70 - 34 * u) * 0.2, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; if (clock % 3 === 0) zigzag(p.x + rand(-40, 40), 0, p.x + rand(-40, 40), -rand(20, 70), "#a9c8ff", 1.4); }
+      else { const k = 1 - (p.t - Sim.BOLT_DELAY) / 12; glow(p.x, -40, 230, "#a9c8ff", k); for (let i = 0; i < 3; i++) zigzag(p.x + rand(-90, 90), -640, p.x + rand(-10, 10), 0, "#a9c8ff", 2.6 * k + 1, 0.07); }
+      ctx.globalCompositeOperation = "source-over";
+    } else if (p.kind === "cloud") {
+      const k = Math.min(1, p.t / 12, (p.life - p.t) / 24) * (p.spent ? 0.35 : 1);
+      for (let i = 0; i < 12; i++) { const a = i * 2.1 + clock * 0.02 * (i % 2 ? 1 : -1); glow(p.x + Math.cos(a) * 44, -52 + Math.sin(a * 1.4) * 38, 52, i % 3 ? "#5a6b1c" : "#1c2410", 0.4 * k); }
+      ctx.globalCompositeOperation = "lighter"; glow(p.x, -50, 105, "#9fb23f", 0.32 * k, 0.8); ctx.globalCompositeOperation = "source-over";
+      if (clock % 5 === 0) addBit("ember", p.x + rand(-55, 55), -rand(5, 90), rand(-0.4, 0.4), rand(-1, -0.2), 34, 2.4, "#c4e05a");
+    } else {
+      const k = clamp(1 - p.t / p.life, 0, 1), tall = 84 * (0.55 + 0.45 * k);
+      ctx.globalCompositeOperation = "lighter";
+      glow(p.x, -20, 110, look.glow, 0.8 * k + 0.2, 0.7);
+      ctx.globalCompositeOperation = "source-over";
+      for (let i = 0; i < 5; i++) { // slabs of floor thrown up by the wave
+        const bx = p.x + (i - 2) * 20, h = tall * (1 - Math.abs(i - 2.4) * 0.22) + Math.sin(clock * 0.9 + i * 2) * 6;
+        ctx.fillStyle = i % 2 ? "#2a1c18" : "#3a2620"; ctx.strokeStyle = look.glow; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(bx - 13, 4); ctx.lineTo(bx + p.dir * 9 - 5, -h); ctx.lineTo(bx + p.dir * 9 + 6, -h * 0.8); ctx.lineTo(bx + 14, 4); ctx.closePath(); ctx.stroke(); ctx.fill();
+      }
+      if (clock % 2 === 0) { addBit("ember", p.x + rand(-30, 30), -rand(10, 60), rand(-1, 1), rand(-5, -1), 26, 3.5, look.glow); dust(p.x, 1, 2); }
+    }
+  }
+}
+
+// ===== 8. Camera and scene ==================================================
+
+const cam = { x: 800, y: 0, z: 1.1 };
+let views = [], dim = 0, bars = 0, koFlash = 0, clock = 0, showBoxes = false;
+
+function world() { ctx.translate(W / 2, GROUND); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y); }
+
+const casting = s => {
+  for (let i = 0; i < 2; i++) {
+    const f = s.f[i];
+    if (f.st === "attack" && f.move === "special" && f.t < 3 && s.freeze > 0) return i;
+  }
+  return -1;
+};
+const inVersus = s => s.phase === "intro" && s.round === 1 && s.pt < Sim.VERSUS_TICKS;
+
+function updateCamera(s) {
+  if (inVersus(s)) { cam.x = 800; cam.y = 0; cam.z = 1.25; return; }
+  const [a, b] = s.f, who = casting(s), koing = s.phase === "ko" && s.pt < Sim.KO_SLOW_TICKS && s.winner >= 0, winner = s.phase === "ko" && s.pt > Sim.KO_SLOW_TICKS + 15 && s.winner >= 0;
+  let x = (a.x + b.x) / 2, z = clamp(1230 / (Math.abs(a.x - b.x) + 385), 1.03, 1.8), y = Math.min(0, Math.min(a.y, b.y) * 0.3 + 30), speed = 0.09;
+  z = Math.max(1.03, Math.min(z, 485 / (200 - Math.min(a.y, b.y) * 0.7))); // pull back so a jump stays below the health bars
+  if (who >= 0) { x = s.f[who].x + s.f[who].face * 40; z = calm ? z : 2.05; y = -18; speed = 0.22; }
+  else if (koing) { x = lerp(x, s.f[1 - s.winner].x, 0.5); z = calm ? z : 1.9; y = -14; speed = 0.07; }
+  else if (winner) { x = s.f[s.winner].x; z = calm ? z : 1.95; y = -16; speed = 0.06; }
+  cam.x += (x - cam.x) * speed; cam.y += (y - cam.y) * speed; cam.z += (z - cam.z) * speed;
+  const half = W / 2 / cam.z;
+  cam.x = clamp(cam.x, half - 40, Sim.WORLD_W - half + 40);
+  dim += ((who >= 0 ? 0.72 : koing ? 0.45 : 0) - dim) * 0.18;
+  bars += ((who >= 0 || koing ? 1 : 0) - bars) * 0.16;
+}
+
+function drawFight(s, alpha) {
+  const versus = inVersus(s);
+  hideBodies();
+  if (versus) { drawVersus(s); return; }
+  const sx = shake > 0.4 && !calm ? rand(-shake, shake) : 0, sy = shake > 0.4 && !calm ? rand(-shake, shake) * 0.7 : 0;
+  for (let i = 0; i < 2; i++) placeFighter(s.f[i], views[i], alpha);
+  const l = lights[lights.length - 1];
+  world3d.render(cam, clock, { dim, flash: l && { ...l, power: l.life / l.max * l.r / 330 }, shakeX: sx, shakeY: sy });
+
+  ctx.save();
+  ctx.translate(sx, sy);
+  const who = casting(s);
+  ctx.save();
+  world();
+  ctx.globalCompositeOperation = "lighter";
+  for (const l of lights) { const t = l.life / l.max; glow(l.x, l.y, l.r * 0.7, l.color, t * 0.2); glow(l.x, 8, l.r, l.color, t * 0.2, 0.16); }
+  ctx.globalCompositeOperation = "source-over";
+  for (let i = 0; i < 2; i++) { drawTrail(s.f[i], views[i], views[i].sx, views[i].sy); drawAura(s.f[i], views[i]); }
+  drawShots(s, clock);
+  drawBits();
+  drawPopups();
+  if (showBoxes) drawBoxes(s);
+  ctx.restore();
+  ctx.restore();
+  if (who >= 0 && !calm) speedLines(views[who].look.glow);
+  if (koFlash > 0) { ctx.globalAlpha = calm ? 0.15 : koFlash / 20 * 0.62; ctx.fillStyle = "#c01810"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+  if (bars > 0.01) { ctx.fillStyle = "#050306"; ctx.fillRect(0, 0, W, 54 * bars); ctx.fillRect(0, H - 54 * bars, W, 54 * bars + 1); }
+}
+
+function speedLines(color) {
+  ctx.save(); ctx.translate(W / 2, H / 2); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = color;
+  for (let i = 0; i < 44; i++) {
+    const a = rand(0, TAU), r = rand(330, 460), w = rand(0.004, 0.014);
+    ctx.globalAlpha = rand(0.08, 0.32);
+    ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 1.4, Math.sin(a) * r * 0.8); ctx.lineTo(Math.cos(a - w) * 900, Math.sin(a - w) * 900); ctx.lineTo(Math.cos(a + w) * 900, Math.sin(a + w) * 900); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawBoxes(s) {
+  const rect = (b, color) => { ctx.fillStyle = rgba(color, 0.25); ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.fillRect(b.l, b.t, b.r - b.l, b.b - b.t); ctx.strokeRect(b.l, b.t, b.r - b.l, b.b - b.t); };
+  for (const f of s.f) { Sim.hurtBoxes(f).forEach(b => rect(b, "#5fd38a")); const h = Sim.hitBox(f); if (h) rect(h, "#ff4438"); }
+  for (const p of s.shots) { const b = Sim.shotBox(p); if (b) rect(b, "#ff4438"); }
+}
+
+// Two fighters, face to face, before round one.
+const slide = t => 1 - Math.pow(1 - clamp(t, 0, 1), 4);
+function drawVersus(s) {
+  const t = s.pt, inn = slide(t / 34), out = clamp((t - Sim.VERSUS_TICKS + 14) / 14, 0, 1);
+  for (let i = 0; i < 2; i++) { const side = i ? 1 : -1; views[i].sx = 800 + side * 262; world3d.place(views[i].body, 800 + side * (262 + (1 - inn) * 520 - t * 0.12), -96, -side, 0.72, 2.15); }
+  world3d.render(cam, clock, { dim: 0.86, fill: 1.2 });
+  ctx.save();
+  const low = ctx.createLinearGradient(0, 470, 0, 665); low.addColorStop(0, "rgba(5,3,6,0)"); low.addColorStop(0.8, "rgba(5,3,6,.97)"); ctx.fillStyle = low; ctx.fillRect(0, 470, W, 200);
+  ctx.fillStyle = "#050306"; ctx.fillRect(0, 0, W, 60); ctx.fillRect(0, H - 60, W, 60);
+  // A sword cut splits the screen
+  const cut = slide((t - 12) / 20); ctx.globalCompositeOperation = "lighter";
+  for (const [w, c, a] of [[26, "#ff3a1c", 0.25], [9, "#ff6a3c", 0.6], [2.5, "#fff0dc", 1]]) { ctx.globalAlpha = a; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(720, 60); ctx.lineTo(lerp(720, 640 + w, cut), lerp(60, 360, cut)); ctx.lineTo(lerp(720, 560, cut), lerp(60, 660, cut)); ctx.lineTo(lerp(720, 640 - w, cut), lerp(60, 360, cut)); ctx.fill(); }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+  for (let i = 0; i < 2; i++) {
+    const c = CHARS[s.f[i].char], x = i ? W - 60 + (1 - inn) * 500 : 60 - (1 - inn) * 500;
+    ctx.textAlign = i ? "right" : "left";     ctx.fillStyle = BONE; ctx.font = `700 104px ${DISPLAY}`; ctx.fillText(c.name, x, i ? 604 : 176);
+    ctx.fillStyle = views[i].look.card; ctx.font = `700 27px ${BODY}`; ctx.fillText(c.title, x + (i ? -4 : 4), i ? 638 : 210);
+    if (game.label[i]) { ctx.fillStyle = "#cfc3b3"; ctx.font = `500 21px ${BODY}`; ctx.fillText(game.label[i], x + (i ? -4 : 4), i ? 514 : 92); }
+  }
+  const pop = slide((t - 24) / 14);
+  if (pop > 0) { ctx.textAlign = "center"; ctx.globalAlpha = pop; ctx.font = `700 ${120 + (1 - pop) * 160}px ${DISPLAY}`; ctx.lineWidth = 12; ctx.strokeStyle = "#120708"; ctx.strokeText("vs", 640, 392); ctx.fillStyle = "#e0372b"; ctx.fillText("vs", 640, 392); }
+  ctx.restore();
+  if (out > 0) { ctx.fillStyle = `rgba(5,3,6,${out})`; ctx.fillRect(0, 0, W, H); }
+}
+
+// ===== 9. HUD ===============================================================
+
+const SAFE = 44; // nothing important is drawn closer than this to the bottom corners
+const hudCombo = [{ life: 0 }, { life: 0 }], hudLag = [1, 1];
+
+function updateHud(s) {
+  for (let i = 0; i < 2; i++) {
+    const f = s.f[i], hp = f.hp / CHARS[f.char].hp, c = hudCombo[i];
+    if (hp > hudLag[i]) hudLag[i] = hp;
+    else if (f.st !== "hit" && !s.freeze) hudLag[i] += (hp - hudLag[i]) * 0.08; // the pale bar catches up after a combo
+    if (c.life > 0) c.life--;
+    c.pop = (c.pop || 0) * 0.82;
+  }
+}
+
+const faces = CHARS.map(c => Object.assign(new Image(), { src: `portraits/${c.id}.webp` }));
+
+// The display layer is a separate canvas that is only redrawn when something on it changed.
+function drawHud(s, official) {
+  const hide = !s || inVersus(s);
+  const key = hide ? "none" : JSON.stringify([s.f.map((f, i) => [f.char, f.hp, Math.round(hudLag[i] * 300), Math.round(f.meter * 2), Math.round(f.guard), f.wins, views[i].flash > 0, views[i].nometer, f.hp / CHARS[f.char].hp < 0.25 && clock % 30 < 15]),
+    hudCombo.map(c => c.life > 0 && [c.count, c.dmg, Math.round((c.pop || 0) * 12), Math.min(20, c.life)]), Math.ceil(official.time / 60), game.label, game.mode === "online" && [Math.round(net.ping / 5), game.stalled], announcing(official), faces.filter(f => f.complete).length, document.fonts.status]);
+  if (key === hudKey) return;
+  hudKey = key; ctx = hudCtx;
+  ctx.setTransform(hudCanvas.width / W, 0, 0, hudCanvas.height / H, 0, 0); ctx.clearRect(0, 0, W, H);
+  if (!hide) paintHud(s, official);
+  ctx = fxCtx;
+}
+const FIGHT_SIGN = 36, KO_CALL = 16; // how long "Fight" stays up, and how long after the final blow "K.O." lands
+// Changes while a big announcement is moving, then holds still
+function announcing(s) {
+  if (s.phase === "intro") return ["i", s.round, Math.min(11, s.pt - (s.round === 1 ? Sim.VERSUS_TICKS : 0))];
+  if (s.phase === "fight") return s.pt < FIGHT_SIGN && ["f", Math.min(s.pt, 7)];
+  return [s.phase, Math.max(KO_CALL, Math.min(s.pt, KO_CALL + 8)), s.pt < 118 ? 0 : Math.min(s.pt - 117, 13)];
+}
+function paintHud(s, official) {
+  ctx.textBaseline = "alphabetic";
+  const shadeLow = ctx.createLinearGradient(0, H - 130, 0, H); shadeLow.addColorStop(0, "rgba(5,3,5,0)"); shadeLow.addColorStop(1, "rgba(5,3,5,.72)"); ctx.fillStyle = shadeLow; ctx.fillRect(0, H - 130, W, 130);
+  const shadeTop = ctx.createLinearGradient(0, 0, 0, 150); shadeTop.addColorStop(0, "rgba(5,3,5,.78)"); shadeTop.addColorStop(1, "rgba(5,3,5,0)"); ctx.fillStyle = shadeTop; ctx.fillRect(0, 0, W, 150);
+  for (let i = 0; i < 2; i++) {
+    const f = s.f[i], c = CHARS[f.char], v = views[i], hp = f.hp / c.hp, low = hp < 0.25;
+    ctx.save();
+    if (i) { ctx.translate(W, 0); ctx.scale(-1, 1); }
+    // Portrait in an iron frame
+    const px = 24, py = 20, ps = 84;
+    ctx.fillStyle = "#0a0708"; ctx.fillRect(px - 5, py - 5, ps + 10, ps + 10); ctx.strokeStyle = low && clock % 30 < 15 ? "#e2402e" : "#8a7358"; ctx.lineWidth = 2; ctx.strokeRect(px - 5, py - 5, ps + 10, ps + 10);
+    if (faces[f.char].complete && faces[f.char].naturalWidth) ctx.drawImage(faces[f.char], px, py, ps, ps);
+    if (v.flash > 0) { ctx.fillStyle = "rgba(200,30,20,.5)"; ctx.fillRect(px, py, ps, ps); }
+
+    // Health, full side towards the clock
+    const x = 124, y = 30, w = 432, h = 30, slant = 12;
+    const bar = (from, to, fill) => { if (to <= from) return; const l = x + w * (1 - to), r = x + w * (1 - from); ctx.fillStyle = fill; ctx.beginPath(); ctx.moveTo(l, y); ctx.lineTo(r, y); ctx.lineTo(r + slant, y + h); ctx.lineTo(l + (to >= 1 ? 0 : slant), y + h); ctx.fill(); };
+    ctx.fillStyle = "#0a0708"; ctx.beginPath(); ctx.moveTo(x - 4, y - 5); ctx.lineTo(x + w + 3, y - 5); ctx.lineTo(x + w + slant + 7, y + h + 5); ctx.lineTo(x - 4, y + h + 5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = "#8a7358"; ctx.lineWidth = 2; ctx.stroke();
+    bar(0, hudLag[i], "#ecd2a4");
+    const g = ctx.createLinearGradient(0, y, 0, y + h); if (low) { g.addColorStop(0, "#ff7a4a"); g.addColorStop(0.5, "#d42a1c"); g.addColorStop(1, "#7a100c"); } else { g.addColorStop(0, "#e8604a"); g.addColorStop(0.45, "#b8241c"); g.addColorStop(1, "#6a0e0c"); }
+    bar(0, hp, g);
+    ctx.strokeStyle = "rgba(10,5,6,.45)"; ctx.lineWidth = 2; for (let k = 1; k < 4; k++) { const q = x + w * k / 4; ctx.beginPath(); ctx.moveTo(q, y); ctx.lineTo(q + slant, y + h); ctx.stroke(); }
+    // Guard appears once it has been worn down
+    if (f.guard < Sim.MAX_GUARD) { ctx.fillStyle = "#0a0708"; ctx.fillRect(x + 212, y + 40, 226, 9); ctx.fillStyle = f.guard < 35 ? "#ff9a4a" : "#c9bba5"; ctx.fillRect(x + 437 - 224 * f.guard / 100, y + 41.5, 224 * f.guard / 100, 6); }
+    // Rounds won: small red moons
+    for (let k = 0; k < Sim.WINS_NEEDED; k++) { const mx = x + 428 - k * 28, my = 98; ctx.beginPath(); ctx.arc(mx, my, 9, 0, TAU); ctx.fillStyle = k < f.wins ? "#e0452f" : "#0a0708"; ctx.fill(); ctx.strokeStyle = "#8a7358"; ctx.lineWidth = 2; ctx.stroke(); if (k < f.wins) { ctx.globalCompositeOperation = "lighter"; glow(mx, my, 24, "#ff5a30", 0.6); ctx.globalCompositeOperation = "source-over"; } }
+    // Special meter: two bars, one special each, kept well inside the corner with the move's name below
+    const jig = v.nometer > 0 && !calm ? Math.sin(v.nometer * 1.6) * 5 : 0;
+    for (let k = 0; k < 2; k++) {
+      const mw = 150, mh = 14, sl = 7, mx = SAFE + k * (mw + 9) + jig, my = H - SAFE - 42, full = clamp(f.meter / Sim.SPECIAL_COST - k, 0, 1);
+      const cell = u => { ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx + mw * u, my); ctx.lineTo(mx + mw * u + sl, my + mh); ctx.lineTo(mx + sl, my + mh); ctx.closePath(); };
+      cell(1); ctx.fillStyle = v.nometer > 0 ? "#7a1410" : "rgba(10,7,8,.86)"; ctx.fill();
+      if (full > 0) {
+        const g = ctx.createLinearGradient(0, my, 0, my + mh); g.addColorStop(0, full === 1 ? "#ffffff" : v.look.card); g.addColorStop(0.35, full === 1 ? v.look.glow : v.look.card); g.addColorStop(1, v.look.card);
+        ctx.save(); ctx.shadowColor = v.look.glow; ctx.shadowBlur = (full === 1 ? 22 : 9) * hudCanvas.width / W; cell(full); ctx.fillStyle = g; ctx.globalAlpha = full === 1 ? 1 : 0.8; ctx.fill(); ctx.restore();
+      }
+      cell(1); ctx.strokeStyle = full === 1 ? v.look.glow : "#8a7358"; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.textAlign = i ? "right" : "left"; const tx = i ? W - 126 : 126;
+    ctx.fillStyle = BONE; ctx.font = `700 34px ${DISPLAY}`; ctx.fillText(c.name, tx, 98);
+    const nameWidth = ctx.measureText(c.name).width + 12;
+    ctx.font = `500 17px ${BODY}`; ctx.fillStyle = "#cfc3b3"; ctx.fillText(game.label[i] || "", i ? tx - nameWidth : tx + nameWidth, 97);
+    const ready = f.meter >= Sim.SPECIAL_COST;
+    ctx.save(); ctx.shadowColor = ready ? v.look.glow : "#000"; ctx.shadowBlur = (ready ? 12 : 6) * hudCanvas.width / W;
+    ctx.font = `700 21px ${BODY}`; ctx.fillStyle = ready ? "#fff6ea" : "#b5a899"; ctx.fillText(c.special, i ? W - SAFE - 5 : SAFE + 5, H - SAFE - 5); ctx.restore();
+
+    const k = hudCombo[i];
+    if (k.life > 0) {
+      ctx.globalAlpha = Math.min(1, k.life / 20); ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(12,6,8,.85)"; ctx.lineWidth = 8;
+      const cx = i ? W - 40 : 40; ctx.font = `700 ${78 * (1 + k.pop * 0.35)}px ${DISPLAY}`; ctx.strokeText(`${k.count} hits`, cx, 236); ctx.fillStyle = "#ffc27a"; ctx.fillText(`${k.count} hits`, cx, 236);
+      ctx.lineWidth = 5; ctx.font = `700 23px ${BODY}`; ctx.strokeText(`${k.dmg} damage`, cx, 268); ctx.fillStyle = BONE; ctx.fillText(`${k.dmg} damage`, cx, 268);
+      ctx.globalAlpha = 1;
+    }
+  }
+  const left = Math.max(0, Math.ceil(official.time / 60));
+  ctx.textAlign = "center"; ctx.fillStyle = left <= 10 ? "#ff6a4a" : BONE; ctx.font = `700 68px ${DISPLAY}`; ctx.fillText(left, W / 2, 78);
+  if (game.mode === "online") {
+    ctx.font = `500 16px ${BODY}`; ctx.fillStyle = net.ping > 150 ? "#ff9a4a" : "#a3968a"; ctx.fillText(`${Math.round(net.ping)} ms`, W / 2, 102);
+    if (game.stalled) { ctx.font = `700 34px ${DISPLAY}`; ctx.fillStyle = BONE; ctx.fillText("Waiting for the connection", W / 2, 330); }
+  }
+  announce(official);
+}
+
+function announce(s) {
+  let text = "", t = 0;
+  if (s.phase === "intro") { const pt = s.pt - (s.round === 1 ? Sim.VERSUS_TICKS : 0); if (pt < 0) return; [text, t] = [isFinal(s) ? "Final round" : `Round ${s.round}`, pt / 10]; }
+  else if (s.phase === "fight" && s.pt < FIGHT_SIGN) [text, t] = ["Fight", (s.pt + 1) / 6]; // appears, and is called, in the instant you can move
+  else if (s.phase === "ko") {
+    const timeUp = s.f[0].hp > 0 && s.f[1].hp > 0;
+    if (s.pt > KO_CALL && s.pt < 118) [text, t] = [timeUp ? "Time" : s.winner < 0 ? "Double K.O." : "K.O.", (s.pt - KO_CALL) / 6];
+    else if (s.pt >= 118) [text, t] = [s.winner < 0 ? "Draw" : `${CHARS[s.f[s.winner].char].name} wins`, (s.pt - 118) / 12];
+  }
+  if (!text) return;
+  t = clamp(t, 0, 1);
+  const size = text.length > 12 ? 118 : 176;
+  ctx.save();
+  ctx.translate(W / 2, s.phase === "ko" && s.pt >= 118 ? 572 : 262); ctx.scale(1.5 - 0.5 * t, 1.5 - 0.5 * t); ctx.globalAlpha = t;
+  // A single brushstroke behind the words
+  ctx.font = `700 ${size}px ${DISPLAY}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const w = ctx.measureText(text).width / 2 + 90;
+  ctx.fillStyle = "rgba(12,6,9,.8)";
+  ctx.beginPath(); ctx.moveTo(-w, 14); ctx.quadraticCurveTo(-w * 0.5, -size * 0.52, w * 0.4, -size * 0.36); ctx.quadraticCurveTo(w * 0.8, -size * 0.3, w * 1.06, -4); ctx.quadraticCurveTo(w * 0.6, size * 0.4, -w * 0.2, size * 0.42); ctx.quadraticCurveTo(-w * 0.7, size * 0.42, -w, 14); ctx.fill();
+  ctx.fillStyle = text.includes("K.O.") ? "#e0372b" : BONE; ctx.fillText(text, 0, 0);
+  ctx.restore();
+}
+
+// ===== 10. Fight control ====================================================
+
+let game = null;   // the running fight, or null
+let paused = false;
+
+function newFight(mode, chars, extra = {}) {
+  clearEffects();
+  hideBodies();
+  views = chars.map((c, i) => makeView(c, i, i === 1 && chars[0] === c));
+  hudCombo.forEach(c => (c.life = 0)); hudLag.fill(1);
+  koFlash = 0; dim = bars = 0; paused = false; audio.clear();
+  game = { mode, s: Sim.createMatch(chars[0], chars[1]), seen: new Set(), phaseKey: "", label: ["", ""], ...extra };
+  for (let i = 0; i < 2; i++) { const f = game.s.f[i]; views[i].px = f.x; views[i].py = f.y; }
+  cam.x = 800; cam.y = 0; cam.z = 1.25;
+}
+
+function rememberPositions() {
+  for (let i = 0; i < 2; i++) { views[i].px = game.s.f[i].x; views[i].py = game.s.f[i].y; }
+}
+function snapJumps() { // teleports should not slide across the screen
+  for (let i = 0; i < 2; i++) { const f = game.s.f[i], v = views[i]; if (Math.abs(f.x - v.px) > 60) { v.px = f.x; v.py = f.y; } }
+}
+
+function tickFight() {
+  if (game.mode === "online") return tickOnline();
+  const s = game.s;
+  let a, b;
+  if (game.mode === "ai") { a = readSolo(); b = game.ai[1](s, 1); }
+  else { a = readPlayer(0); b = readPlayer(1); }
+  rememberPositions();
+  const events = Sim.step(s, a, b);
+  snapJumps();
+  events.forEach(showEvent);
+  watchPhase(s);
+}
+
+const isFinal = s => s.f.every(f => f.wins === Sim.WINS_NEEDED - 1); // whoever takes this round takes the match
+const flawless = s => s.winner >= 0 && s.f[s.winner].hp === CHARS[s.f[s.winner].char].hp;
+
+// Lines that come a moment after a phase begins: the round, once the winner of the last one has been named, and the winner, once the slow motion ends
+function callLines(s) {
+  let line = "", key = "", sting = false;
+  const start = s.round === 1 ? Sim.VERSUS_TICKS : 4, finish = s.f.some(f => f.hp <= 0);
+  if (s.phase === "intro" && s.pt >= start) { line = isFinal(s) ? "Final Round" : `Round ${s.round}`; key = `round${s.round}`; }
+  else if (finish && s.phase === "ko" && s.pt >= KO_CALL && s.pt < 60) { line = flawless(s) ? "K.O.! Perfect!" : "K.O.!"; key = `ko${s.round}`; } // after the crash of the blow, so neither hides the other
+  else if (s.phase === "ko" && s.pt >= 118) { line = s.winner < 0 ? "Draw!" : `${CHARS[s.f[s.winner].char].name} Wins!`; key = `win${s.round}`; sting = true; }
+  if (!line || game.said === key) return;
+  game.said = key; if (key.startsWith("ko")) audio.koCall();
+  speakAnnouncer(line, { sting });
+}
+
+// Reacts when the fight moves on: new round, fight, knockout, match over.
+function watchPhase(s) {
+  const key = `${s.round}:${s.phase}:${inVersus(s)}`;
+  if (key === game.phaseKey) return;
+  game.phaseKey = key;
+  if (s.phase === "intro") { inVersus(s) ? audio.play("versus", { delay: 0.1 }) : audio.round(); hudLag.fill(1); }
+  else if (s.phase === "fight") { audio.play("fight"); speakAnnouncer("Fight!"); }
+  else if (s.phase === "ko") {
+    const finish = s.f.some(f => f.hp <= 0);
+    audio.ko(finish ? Sim.KO_SLOW_TICKS / 60 : 0);
+    if (finish) { koFlash = 24; shake = 30; }
+  } else if (s.phase === "over") {
+    showResult(s);
+  }
+}
+
+function showResult(s) {
+  const w = s.matchWinner, name = w < 0 ? "" : CHARS[s.f[w].char].name;
+  let title;
+  if (w < 0) title = "Draw";
+  else if (game.mode === "local") title = `Player ${w + 1} wins`;
+  else title = w === (game.mode === "online" ? game.me : 0) ? "Victory" : "Defeat";
+  $("resultTitle").textContent = title;
+  $("resultText").textContent = w < 0 ? "Neither fighter could finish it." : `${name} takes the match ${s.f[w].wins} to ${s.f[1 - w].wins}.`;
+  const again = document.querySelector('[data-act="rematch"]');
+  again.disabled = false; again.textContent = "Fight again";
+  show("result");
+  again.focus();
+}
+
+// ===== 11. Online ===========================================================
+/*
+ * Your browser does not wait for the server. It runs the fight a few frames ahead,
+ * using your own presses and assuming your opponent keeps doing what they were doing.
+ * When the server's version arrives, we go back to it, replay our own presses since
+ * then, and smooth out any difference. That hides most of the lag.
+ */
+const net = { socket: null, ping: 0, room: null, lag: clamp(Number(params.get("lag")) || 0, 0, 1000) };
+
+// Adding ?lag=100 to the address delays every message, to test bad connections.
+const later = fn => (net.lag ? setTimeout(fn, net.lag) : fn());
+const send = (...args) => later(() => net.socket.emit(...args));
+
+function connect() {
+  if (net.socket) return true;
+  if (typeof io === "undefined") { notice("Online play needs the game server. Start it with npm start."); return false; }
+  const s = (net.socket = io({ transports: ["websocket"] }));
+  const on = (name, fn) => s.on(name, data => later(() => fn(data)));
+  on("connect_error", () => backToMenu("Can't reach the server. Check that it is still running."));
+  on("disconnect", () => { if (net.room || screen === "wait") backToMenu("The connection to the server was lost."); });
+  on("problem", text => backToMenu(text));
+  on("searching", () => showWait("Looking for an opponent", "", "The fight starts when someone else picks Quick match."));
+  on("room", onRoom);
+  on("start", onStart);
+  on("snap", onSnapshot);
+  on("opponentLeft", () => { net.room = null; backToMenu("Your opponent left."); });
+  setInterval(() => {
+    if (!s.connected) return;
+    const t = performance.now();
+    send("lag", () => later(() => { const p = performance.now() - t; net.ping = net.ping ? lerp(net.ping, p, 0.3) : p; }));
+  }, 1000);
+  return true;
+}
+
+function onRoom(room) {
+  const before = net.room;
+  net.room = room;
+  if (room.phase === "waiting") showWait("Your room is ready", room.code, "Send this code to your friend. The fight starts when they join.");
+  else if (room.phase === "select") { if (!before || before.phase !== "select") openSelect("online"); else drawCards(); }
+  else if (room.phase === "over" && room.rematch[1 - room.slot]) $("resultText").textContent = "Your opponent wants to fight again.";
+}
+
+async function onStart({ match, chars }) {
+  try { await loadFighters(chars); } catch { return quit(); }
+  if (!net.room) return;
+  const me = net.room.slot;
+  newFight("online", chars, { me, match, auth: null, log: new Map(), theirs: 0, speed: 1, ahead: 3, stalled: false, label: me ? ["", "You"] : ["You", ""] });
+  show(null);
+}
+
+const inputsFor = frame => {
+  const mine = game.log.get(frame) || 0;
+  return game.me === 0 ? [mine, game.theirs] : [game.theirs, mine];
+};
+
+function tickOnline() {
+  if (!game.auth || game.auth.phase === "over") return;
+  const s = game.s;
+  game.stalled = s.frame - game.auth.frame > 45; // too far ahead of the server: hold still
+  if (game.stalled) return;
+  const mine = paused || screen === "help" ? 0 : readSolo();
+  game.log.set(s.frame, mine);
+  game.log.delete(s.frame - 240);
+  send("input", { m: game.match, f: s.frame, b: mine });
+  rememberPositions();
+  const events = Sim.step(s, ...inputsFor(s.frame));
+  snapJumps();
+  events.forEach(showEvent);
+}
+
+function onSnapshot(msg) {
+  if (!game || game.mode !== "online" || msg.m !== game.match) return;
+  const old = game.s, first = !game.auth;
+  game.auth = msg.s;
+  game.theirs = msg.held[1 - game.me];
+
+  // Replay from the server's version up to where we were.
+  const s = Sim.clone(msg.s), events = [...msg.ev];
+  game.s = s;
+  while (s.frame < old.frame) events.push(...Sim.step(s, ...inputsFor(s.frame)));
+
+  for (let i = 0; i < 2; i++) {
+    const v = views[i], dx = s.f[i].x - old.f[i].x, dy = s.f[i].y - old.f[i].y;
+    v.px += dx; v.py += dy;
+    if (!first && Math.abs(dx) < 170 && Math.abs(dy) < 170) { v.ox -= dx; v.oy -= dy; } else v.ox = v.oy = 0;
+  }
+  events.forEach(showEvent);
+  watchPhase(game.auth);
+
+  // Presses should reach the server 2 to 5 frames early. Run slightly faster or slower to stay there.
+  game.ahead = lerp(game.ahead, msg.ahead, 0.25);
+  const off = game.ahead < 2 ? 2 - game.ahead : game.ahead > 5 ? 5 - game.ahead : 0;
+  game.speed = clamp(1 + off * 0.03, 0.9, 1.3);
+}
+
+// ===== 12. Screens ==========================================================
+
+const SCREENS = ["menu", "room", "wait", "select", "result", "pause"];
+let screen = "menu", level = 1;
+
+function show(name) {
+  screen = name;
+  for (const s of SCREENS) $(s).hidden = s !== name;
+  $("help").hidden = true;
+  if (document.activeElement) document.activeElement.blur();
+}
+function notice(text) { for (const id of ["notice", "roomNotice"]) $(id).textContent = text || ""; }
+
+function backToMenu(text) {
+  net.room = null; paused = false;
+  game = null; hideBodies(); pick.shown = [null, null];
+  const joining = screen === "wait" && text; show(joining ? "room" : "menu"); notice(text);
+}
+function quit() {
+  announcer.stop();
+  if (net.socket && (net.room || screen === "wait")) net.socket.emit("leave");
+  backToMenu("");
+}
+
+function showWait(title, code, text) {
+  $("waitTitle").textContent = title; $("roomCode").textContent = code; $("waitText").textContent = text;
+  $("copyLink").hidden = !code; $("copyLink").textContent = "Copy invite link";
+  show("wait");
+}
+
+// ----- Fighter select -----
+const pick = { mode: "ai", chars: [0, 3], turn: 0, locked: [false, false], shown: [null, null] };
+
+// Makes sure these fighters have been sculpted, showing a note if it takes a moment.
+async function loadFighters(chars) {
+  if (chars.every(c => world3d.has(c))) return;
+  $("loading").hidden = false; $("loading").textContent = "Preparing the fighters";
+  try { await Promise.all(chars.map(c => world3d.ready(c))); }
+  catch { $("loading").textContent = "Could not load a fighter. Is the server still running?"; await new Promise(ok => setTimeout(ok, 2500)); throw new Error("fighter files did not load"); }
+  finally { $("loading").hidden = true; }
+}
+
+function openSelect(mode) {
+  pick.mode = mode; pick.turn = 0; pick.shown = [null, null]; game = null; paused = false;
+  clearEffects(); hideBodies(); dim = bars = 0;
+  show("select"); drawCards();
+}
+
+const mySlot = () => (pick.mode === "online" ? net.room.slot : pick.turn);
+
+async function choose(char, lock) {
+  if (pick.mode === "online") {
+    const mine = net.room.picks[net.room.slot];
+    if (mine.locked) return;
+    mine.char = char; if (lock) { mine.locked = true; audio.confirm(); speakAnnouncer(`${CHARS[char].name}!`, { sting: true }); }
+    send("pick", { char, locked: !!lock });
+  } else {
+    if (pick.turn > 1) return;
+    pick.chars[pick.turn] = char;
+    if (lock) {
+      audio.confirm(); speakAnnouncer(`${CHARS[char].name}!`, { sting: true });
+      pick.turn++;
+      if (pick.turn === 2) {
+        const ai = pick.mode === "ai", chars = pick.chars.slice();
+        drawCards();
+        try { await loadFighters(chars); } catch { pick.turn = 1; return drawCards(); }
+        if (screen !== "select") return;
+        newFight(pick.mode, chars, { ai: ai ? [null, Sim.createAI(level)] : null, label: ai ? ["You", "Computer"] : ["Player 1", "Player 2"] });
+        return show(null);
+      }
+    }
+  }
+  drawCards();
+}
+
+function drawCards() {
+  if (screen !== "select") return;
+  const online = pick.mode === "online", slot = mySlot();
+  if (online) pick.chars = net.room.picks.map(p => p.char);
+  pick.locked = online ? net.room.picks.map(p => p.locked) : [pick.turn > 0, pick.turn > 1];
+  $("selectTitle").textContent = online ? (pick.locked[slot] ? "Waiting for your opponent" : "Choose your fighter")
+    : pick.mode === "ai" ? (pick.turn ? "Choose your opponent" : "Choose your fighter") : `Player ${Math.min(2, pick.turn + 1)}, choose your fighter`;
+  const second = online || pick.turn >= 1;
+  [...$("cards").children].forEach((el, i) => {
+    el.classList.toggle("p1", pick.chars[0] === i);
+    el.classList.toggle("p2", second && pick.chars[1] === i);
+    el.disabled = online && pick.locked[slot];
+  });
+  for (let i = 0; i < 2; i++) {
+    const el = $(i ? "info2" : "info1"), c = CHARS[pick.chars[i]];
+    el.hidden = i === 1 && !second;
+    el.classList.toggle("locked", pick.locked[i]);
+    el.style.setProperty("--c", LOOKS[pick.chars[i]].card);
+    el.innerHTML = `<h3>${c.name}</h3><p>${c.title}</p>` + ["speed", "power", "range"].map(s => `<span class="stat">${s[0].toUpperCase() + s.slice(1)}<i style="--v:${c.stats[s]}"></i></span>`).join("") + `<b>${c.special}</b><small>${c.specialInfo}</small>`;
+    if (second || i === 0) world3d.hurry(pick.chars[i]);
+  }
+}
+
+CHARS.forEach((c, i) => {
+  const el = document.createElement("button");
+  el.className = "card";
+  el.style.setProperty("--c", LOOKS[i].card);
+  el.innerHTML = `<img src="portraits/${c.id}.webp" alt="" draggable="false"><span>${c.name}</span><i class="badge one">P1</i><i class="badge two">P2</i>`;
+  el.setAttribute("aria-label", `${c.name}, ${c.title}`);
+  el.addEventListener("mouseenter", () => { if (screen === "select" && !el.disabled) { choose(i, false); audio.play("tick"); } });
+  el.addEventListener("click", () => { if (screen === "select") choose(i, true); });
+  $("cards").append(el);
+});
+
+// Shows a fighter standing in the courtyard, for the menus.
+function pose(slot, char, alt, x, face, turn, size, won, y = 0) {
+  let v = pick.shown[slot];
+  if (!v || v.char !== char || v.alt !== alt) {
+    if (!world3d.has(char)) return;
+    v = pick.shown[slot] = Object.assign(makeView(char, slot, alt), { alt, grow: 0 });
+  }
+  v.grow = Math.min(1, v.grow + 0.08);
+  const f = { char, x: 0, y: 0, vx: 0, face: 1, st: won ? "win" : "idle", t: 99 };
+  updateView(v, f, false);
+  v.sx = x; world3d.place(v.body, x - face * (1 - slide(v.grow)) * 60, y, face, turn, size);
+  v.body.effect((1 - v.grow) * 0.5, null, 0);
+}
+
+const hero = { list: [3, 7, 4, 0, 8, 9, 5, 1, 6, 2], n: Math.floor(Math.random() * 10), time: 0 };
+function updateMenus() {
+  hideBodies();
+  if (screen === "select") {
+    cam.x = 800; cam.y = 0; cam.z = 1.12;
+    const [a, b] = pick.chars, big = c => (c === 2 || c === 7 ? 1.75 : 1.95);
+    pose(0, a, false, 800 - 385, 1, 0.8, big(a), pick.locked[0], -40);
+    if (pick.mode === "online" || pick.turn >= 1) pose(1, b, a === b, 800 + 385, -1, 0.8, big(b), pick.locked[1], -40);
+  } else {
+    cam.x = 800 + Math.sin(clock * 0.003) * 14; cam.y = 0; cam.z = 1.12;
+    if (++hero.time > 420) { const next = (hero.n + 1) % 10; if (world3d.has(hero.list[next])) { hero.n = next; hero.time = 0; } }
+    let c = hero.list[hero.n]; if (!world3d.has(c)) { const k = hero.list.findIndex(x => world3d.has(x)); if (k < 0) return; hero.n = k; c = hero.list[k]; }
+    pose(1, c, false, 1096, -1, 0.75, c === 2 || c === 7 ? 1.95 : 2.2, false, -6);
+  }
+}
+function drawMenus() {
+  world3d.render(cam, clock, { dim: screen === "select" ? 0.4 : 0.2, fill: 1.15 });
+  bits = [];
+}
+
+// ----- Buttons and keys -----
+const ACTIONS = {
+  quick() { if (connect()) { showWait("Looking for an opponent", "", "Connecting"); send("quick"); } },
+  create() { if (connect()) { showWait("Making your room", "", "Connecting"); send("create"); } },
+  room() { notice(""); show("room"); $("codeInput").focus(); },
+  menu() { backToMenu(""); },
+  ai() { openSelect("ai"); },
+  local() { openSelect("local"); },
+  help() { $("help").hidden = false; },
+  closeHelp() { $("help").hidden = true; },
+  resume() { paused = false; show(null); },
+  quit,
+  rematch() {
+    if (game.mode !== "online") return openSelect(game.mode);
+    const b = document.querySelector('[data-act="rematch"]');
+    b.disabled = true; b.textContent = "Waiting for your opponent";
+    send("rematch");
+  },
+};
+/*
+ * Everything you click answers with a sound and a strike of the blade: a red cut, a ring and a few embers.
+ * Only transforms and opacity move, so it costs next to nothing on Graphics: Low.
+ */
+const strikes = $("strikes");
+function sparkAt(x, y, big) {
+  const el = document.createElement("div"), turn = Math.random() * 360; el.className = big ? "strike" : "strike small";
+  el.style.left = `${x}px`; el.style.top = `${y}px`;
+  el.innerHTML = '<b></b><i class="ring"></i>' + (calm ? "" : Array.from({ length: big ? 8 : 4 }, (_, i, n = big ? 8 : 4) => `<i class="ember" style="--a:${turn + i * 360 / n + Math.random() * 24}deg;--d:${34 + Math.random() * 40}px"></i>`).join(""));
+  strikes.append(el); setTimeout(() => el.remove(), 480);
+  while (strikes.children.length > 5) strikes.firstChild.remove();
+}
+document.addEventListener("click", e => {
+  if (!e.target.closest || (game && screen === null)) return; // not during a fight
+  const on = e.target.closest("button:not(:disabled), input"), box = (on || document.body).getBoundingClientRect();
+  if (e.detail || !on) sparkAt(e.clientX, e.clientY, on); else sparkAt(box.left + box.width / 2, box.top + box.height / 2, true); // pressed with the keyboard
+  if (!on || on.tagName === "INPUT") audio.play("tick", { volume: 1.6 });
+  else if (!calm) on.animate([{ scale: 0.93, filter: "brightness(1.9)" }, { scale: 1.03, filter: "brightness(1.2)", offset: 0.55 }, { scale: 1, filter: "none" }], 230);
+}, true);
+
+// Every button has its own sound too. Choosing a fighter has a heavier one.
+const button = e => e.target.closest && e.target.closest("button:not(.card):not(:disabled)");
+document.addEventListener("click", e => { const b = button(e); if (!b) return;
+  const act = b.dataset.act;
+  if (/^(ai|local|quick|create|rematch)$/.test(act)) audio.play("gong", { vary: 0 }); // on the way to a fight
+  audio.play(/^(menu|quit|closeHelp|resume)$/.test(act) ? "back" : "click");
+}, true);
+document.addEventListener("pointerover", e => { const b = button(e); if (b && !b.contains(e.relatedTarget)) audio.play("tick"); });
+function setSound(on) {
+  audio.mute(!on);
+  if (!on) announcer.stop();
+  document.querySelectorAll("[data-sound]").forEach(b => b.classList.toggle("on", (b.dataset.sound === "on") === on));
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-sound]"); if (b) { setSound(b.dataset.sound === "on"); audio.play("click"); } });
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]");
+  if (b) return ACTIONS[b.dataset.act]();
+  const l = e.target.closest("[data-level]");
+  if (l) { level = Number(l.dataset.level); document.querySelectorAll("[data-level]").forEach(x => x.classList.toggle("on", x === l)); }
+});
+function joinRoom(code) {
+  code = code.trim().toUpperCase();
+  if (code.length !== 4) return notice("Room codes have 4 letters or numbers.");
+  if (connect()) { showWait("Joining room " + code, "", "Connecting"); send("join", code); }
+}
+$("joinForm").addEventListener("submit", e => { e.preventDefault(); joinRoom($("codeInput").value); });
+$("copyLink").addEventListener("click", async () => {
+  const link = `${location.origin}/?room=${net.room.code}`;
+  try { await navigator.clipboard.writeText(link); $("copyLink").textContent = "Link copied"; }
+  catch { $("waitText").textContent = link; } // copying is blocked on plain http, so show it instead
+});
+
+function onKey(e) {
+  if (e.code === "KeyM") setSound(audio.muted);
+  if (e.code === "KeyB") showBoxes = !showBoxes;
+  if (e.code === "KeyP") { showSpeed = !showSpeed; $("speed").hidden = !showSpeed; }
+  if (e.code === "Escape") {
+    if (!$("help").hidden) return ACTIONS.closeHelp();
+    if (screen === null) {
+      paused = true;
+      $("pauseTitle").textContent = game.mode === "online" ? "The fight goes on" : "Paused";
+      show("pause");
+    } else if (screen === "pause") ACTIONS.resume();
+    else if (screen === "wait" || screen === "select" || screen === "room") quit();
+    return;
+  }
+  if (["menu", "result", "pause"].includes(screen) && ["ArrowUp", "ArrowDown", "KeyW", "KeyS"].includes(e.code) && $("help").hidden) {
+    const list = [...$(screen).querySelectorAll("button")].filter(b => !b.disabled), i = list.indexOf(document.activeElement), d = e.code === "ArrowUp" || e.code === "KeyW" ? -1 : 1;
+    list[(i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length)].focus();
+  }
+  if (screen === "select" && $("help").hidden) {
+    const now = pick.chars[mySlot()];
+    const row = Math.floor(now / 5), go = { ArrowLeft: row * 5 + (now + 4) % 5, KeyA: row * 5 + (now + 4) % 5, ArrowRight: row * 5 + (now + 1) % 5, KeyD: row * 5 + (now + 1) % 5, ArrowUp: (now + 5) % 10, KeyW: (now + 5) % 10, ArrowDown: (now + 5) % 10, KeyS: (now + 5) % 10 }[e.code];
+    if (pick.turn > 1) return;
+    if (go !== undefined) choose(go, false);
+    else if (["Enter", "KeyF", "KeyK"].includes(e.code)) { e.preventDefault(); choose(now, true); }
+  }
+}
+
+// ===== 13. Loop =============================================================
+
+function tick() {
+  clock++;
+  const frozen = game && paused && game.mode !== "online";
+  if (game && !frozen) {
+    tickFight();
+    const s = game.s;
+    hearRushes(s); callLines(game.auth || s);
+    for (let i = 0; i < 2; i++) { updateView(views[i], s.f[i], s.freeze > 0); views[i].ox *= 0.82; views[i].oy *= 0.82; }
+    updateCamera(s); updateHud(s); updateEffects();
+    if (koFlash > 0) koFlash--;
+  } else if (!game) updateMenus();
+  tapped.clear();
+}
+
+let lastTime = performance.now(), owed = 0, crashes = 0;
+function frame(now) {
+  requestAnimationFrame(frame); // asked for first, so one bad picture can never stop the game
+  owed += Math.min(now - lastTime, 100) * (game && game.speed || 1);
+  lastTime = now;
+  try {
+    while (owed >= TICK) { tick(); owed -= TICK; }
+    render(owed / TICK);
+  } catch (e) {
+    owed = 0; ctx = fxCtx; hudKey = "";
+    if (crashes++ < 5) console.error(e);
+  }
+  const q = world3d.quality; world3d.pace(now);
+  if ((q < 0.8) !== (world3d.quality < 0.8)) fit();
+  if (showSpeed && clock % 20 === 0) $("speed").textContent = `${Math.round(world3d.fps)} pictures a second, detail ${Math.round(world3d.quality * 100)}%, ${world3d.card}`;
+}
+function render(alpha) {
+  ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+  if (game || fxDirty) { ctx.clearRect(0, 0, W, H); fxDirty = !!game; }
+  if (game) { drawFight(game.s, paused ? 1 : alpha); drawHud(game.s, game.auth || game.s); }
+  else { drawMenus(); drawHud(null); }
+}
+let fxDirty = true, showSpeed = false;
+
+// ----- Graphics setting -----
+function setGraphics(mode) {
+  try { localStorage.setItem("graphics", mode); } catch { /* not remembered, still works */ }
+  world3d.setMode(mode); fit();
+  document.querySelectorAll("[data-graphics]").forEach(b => b.classList.toggle("on", b.dataset.graphics === mode));
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-graphics]"); if (b) setGraphics(b.dataset.graphics); });
+setGraphics(world3d.mode); setSound(!audio.muted);
+world3d.onLost = lost => { $("loading").textContent = "Restarting the graphics"; $("loading").hidden = !lost; };
+
+world3d.onProgress = p => { $("progress").style.width = `${p * 100}%`; if (p >= 1) $("progress").hidden = true; };
+world3d.begin(CHARS.map(c => c.id), hero.list[hero.n]);
+show("menu");
+if (params.get("room")) { $("codeInput").value = params.get("room").slice(0, 4).toUpperCase(); joinRoom($("codeInput").value); }
+requestAnimationFrame(frame);
