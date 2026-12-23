@@ -1465,7 +1465,6 @@ function nextShow() {
   const s = Sim.createMatch(a, b), spot = screen === "title" ? 800 : 960; s.phase = "fight"; s.pt = 60;
   s.f.forEach((f, i) => { f.x = spot + (i ? 190 : -190); f.meter = 60; Object.assign(views[i], { px: f.x, py: 0 }); });
   hero.fight = { show: true, mode: "show", s, seen: new Set(), label: ["", ""], brains: [Sim.createAI(2), Sim.createAI(2)] };
-  [...$("duel").querySelectorAll("b")].forEach((el, i) => { el.textContent = CHARS[[a, b][i]].name; el.style.color = LOOKS[[a, b][i]].glow; });
 }
 // The rest of the game asks `game` which fight is on. For the length of one call, it is this one.
 function inShow(fight, run) { const real = game; game = fight; audio.quiet = true; try { run(); } finally { game = real; audio.quiet = false; } }
@@ -1498,9 +1497,9 @@ function updateMenus() {
   if (pick.mode === "online" || pick.turn >= 1) pose(1, b, a === b, 800 + 330, -1, -0.12, big(b), pick.locked[1], -40);
 }
 
-// Flames behind the name of the game. It is on the page above this layer, so the letters stand in the fire.
+// Flames behind the name of the game on the opening screen. It is on the page above this layer, so the letters stand in the fire.
 function logoFire() {
-  const el = $(screen === "title" || screen === "menu" ? screen : "title").querySelector(".logo"); if (!el.offsetWidth) return;
+  const el = $("title").querySelector(".logo"); if (!el.offsetWidth) return;
   const tall = el.offsetHeight, n = Math.round(el.offsetWidth / (lavish() ? 44 : 88)), up = clamp(clock / 50, 0, 1); ctx.globalCompositeOperation = "lighter";
   for (const [row, base, size, a] of [[0, 0.52, 0.17, 0.8], [1, 0.98, 0.2, 0.9]]) for (let i = 0; i < n; i++) { const k = (i + 0.5) / n; if (row && k < 0.42) continue; flame(ctx, el.offsetLeft + k * el.offsetWidth, el.offsetTop + tall * base, tall * (size + (i * 7 % 5) * 0.02), { seed: i * 3 + row * 5, time: clock, alpha: up * a, tall: 0.9 + 0.3 * (i * 3 % 4) / 4 }); }
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
