@@ -2,12 +2,12 @@
  * fighters.js: loads the finished fighter models, colors them, and moves them.
  *
  * The models in models/ were sculpted ahead of time by the scripts in tools/, so the browser only
- * has to draw them. Each fighter is one mesh with 18 bones (the last one holds the weapon), plus one
+ * has to draw them. Each fighter is one mesh with 19 bones (the last two hold what is in the hands), plus one
  * mesh for all hanging cloth and hair.
  */
 import * as THREE from "./vendor/three.module.js";
 
-export const BONES = ["pelvis", "spine", "chest", "neck", "head", "armR", "foreR", "handR", "armL", "foreL", "handL", "thighR", "shinR", "footR", "thighL", "shinL", "footL", "weapon"];
+export const BONES = ["pelvis", "spine", "chest", "neck", "head", "armR", "foreR", "handR", "armL", "foreL", "handL", "thighR", "shinR", "footR", "thighL", "shinL", "footL", "weapon", "weaponL"];
 const B = Object.fromEntries(BONES.map((n, i) => [n, i]));
 const SPLAY = 38 * Math.PI / 180, LEG = 7 * Math.PI / 180, hyp = Math.hypot;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), DEG = Math.PI / 180, X = V(), Y = V(), Z = V(), M = new THREE.Matrix4();
@@ -281,6 +281,20 @@ export function solve(pose, o, out) {
   for (let i = 0; i < 17; i++) { P[i].y -= low; R[i].elements[13] -= low; }
 }
 
+// Moves a hand to a spot in space. The shoulder stays, and the elbow keeps pointing the way it did.
+const reachFor = (i, to, l1, l2, { p, m }) => {
+  const s = p[i], d = V().subVectors(to, s), far = Math.min(d.length(), (l1 + l2) * 0.985); d.normalize();
+  const along = (far * far + l1 * l1 - l2 * l2) / (2 * far), off = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+  const side = V().subVectors(p[i + 1], s); side.addScaledVector(d, -side.dot(d)); if (side.lengthSq() < 4) side.set(0.2, -1, 0).addScaledVector(d, d.y - 0.2 * d.x); side.normalize();
+  const elbow = V().copy(s).addScaledVector(d, along).addScaledVector(side, off), hand = V().copy(s).addScaledVector(d, far);
+  for (const [k, a, b] of [[i, s, elbow], [i + 1, elbow, hand]]) {
+    const hinge = V().setFromMatrixColumn(m[k], 2); Y.subVectors(a, b).normalize(); X.crossVectors(Y, hinge).normalize(); Z.crossVectors(X, Y);
+    basis(m[k], X, Y, Z, a); p[k].copy(a); if (k > i) { basis(m[k + 1], X, Y, Z, b); p[k + 1].copy(b); }
+  }
+};
+// A weapon with no angle of its own follows the forearm: in line with a straight arm, upright over a bent one
+const carried = (upper, fore) => fore + 15 + 0.35 * Math.max(-40, Math.min(130, fore - upper));
+
 // ===== One fighter on stage ==========================================================
 
 export class Fighter3D {
@@ -320,25 +334,44 @@ export class Fighter3D {
 
   // move: how far the fighter travelled since last time, in facing direction
   // shift: hips leaning over the feet; breath: -1 to 1
-  setPose(pose, clock, move, shift = 0, breath = 0) {
+  // hold: 0 to 1, how firmly the other hand is on a heavy weapon too
+  setPose(pose, clock, move, shift = 0, breath = 0, hold = 0) {
     solve(pose, this.d, this.pose3);
     const { p, m } = this.pose3;
-    for (let i = 0; i < 17; i++) { p[i].x += shift; m[i].elements[12] += shift; this.bones[i].matrix.copy(m[i]); }
+    for (let i = 0; i < 17; i++) { p[i].x += shift; m[i].elements[12] += shift; }
+    const arm = this.d.weapon; if (arm) this.takeHold(pose, arm, hold);
+    for (let i = 0; i < 17; i++) this.bones[i].matrix.copy(m[i]);
     if (!this.d.lava) for (const [i, a, b, much] of [[5, 2, 3, 0.11], [8, 4, 5, 0.11], [11, 6, 7, 0.05], [14, 8, 9, 0.05]]) { // muscles swell as the limb folds
       const k = 1 + much * Math.min(1, Math.abs(pose[a] - pose[b]) / 110); this.bones[i].matrix.scale(X.set(k, 1, k));
     }
     this.bones[B.chest].matrix.scale(X.set(1 + 0.022 * breath, 1 + 0.006 * breath, 1 + 0.014 * breath));
-    if (this.d.weapon) { // the grip sits inside the near fist
-      M.copy(m[7]).multiply(GRIP.makeTranslation(1.4, -5.5 * (this.d.fem ? 0.86 : 1), 0));
-      let a = (pose[10] - pose[11]) * DEG; a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
-      const room = Math.max(-1, Math.min(1, (p[7].y + this.lift - 2) / 90)), least = Math.acos(room); // a blade swung low skims the floor instead of cutting into it
-      if (Math.abs(a) < least) a = (a < 0 ? -1 : 1) * least;
-      this.blade = a;
-      this.bones[17].matrix.makeRotationFromEuler(TURN.set(0, 0.12, a - Math.PI, "YXZ")).setPosition(X.setFromMatrixPosition(M));
-    }
     if (this.cloth) this.cloth.swing(this.pose3, clock, move, this.d);
     this.clock = clock;
   }
+  // Puts the weapon in the near fist, its twin in the far one, and brings the far hand onto the shaft of a heavy one
+  takeHold(pose, arm, hold) {
+    const { p, m } = this.pose3, d = this.d, deep = -5.5 * (d.fem ? 0.86 : 1), bones = this.bones;
+    const angle = (deg, y) => {
+      let a = (deg - pose[11]) * DEG; a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+      const room = Math.max(-1, Math.min(1, (y + this.lift - 2) / arm.long)), least = Math.acos(room); // a blade swung low skims the floor instead of cutting into it
+      return Math.abs(a) < least ? (a < 0 ? -1 : 1) * least : a;
+    };
+    if (arm.hold && hold > 0.01) p[7].z -= hold * d.sw * 0.55, reachFor(5, V().copy(p[7]), d.arm, d.fore, this.pose3); // both hands meet nearer the middle of the body
+    const a = (this.blade = angle(pose[10], p[7].y)), at = V(1.4, deep, 0).applyMatrix4(m[7]);
+    const put = (bone, a, at, side) => bones[bone].matrix.makeRotationFromEuler(TURN.set(0, side, a - Math.PI, "YXZ")).setPosition(at);
+    put(17, a, at, 0.12);
+    if (arm.pair) put(18, angle(carried(pose[4], pose[5]), p[10].y), V(1.4, deep, 0).applyMatrix4(m[10]), -0.12);
+    if (arm.hold && hold > 0.01) {
+      const line = V(Math.sin(a), -Math.cos(a), 0), from = p[8], span = (d.arm + d.fore) * 0.97, [lo, hi] = arm.hold, gap = V().subVectors(at, from), mid = -gap.dot(line), miss = gap.lengthSq() - mid * mid, free = Math.sqrt(Math.max(0, span * span - miss));
+      // as near as it can get to where the hand would be anyway, but never on top of the other hand
+      let k = Math.max(lo, Math.min(hi, V().subVectors(p[10], at).dot(line))); if (Math.abs(k) < 15) k = k > 0 || mid > 0 ? 15 : -15;
+      k = Math.max(mid - free, Math.min(mid + free, k)); if (Math.abs(k) < 11) k = k < 0 ? -11 : 11;
+      const to = V().copy(at).addScaledVector(line, k), slip = Math.max(0, to.distanceTo(from) - span - 6) / 12, firm = hold * Math.max(0, 1 - slip); // lets go when it cannot reach
+      if (firm > 0.01) { const was = V().copy(p[10]); for (let n = 0; n < 2; n++) reachFor(8, V().copy(was).lerp(V().copy(to).addScaledVector(V().setFromMatrixColumn(m[9], 1), -deep), firm), d.arm, d.fore, this.pose3); } // the second time knows which way the wrist points
+    }
+  }
+  // Where the tip (or, with a negative length, the other end) of the weapon is, beside the fighter
+  tip(length, other = false) { return X.set(0, length, 0).applyMatrix4(this.bones[other ? 18 : 17].matrix); }
   // Called once per picture, just before drawing
   finish() {
     if (this.cloth) this.cloth.build(this.clock);
@@ -352,7 +385,7 @@ export class Fighter3D {
     for (const m of this.materials) { m.uniforms.flash.value = flash; m.uniforms.tintAmount.value = amount; if (tint) m.uniforms.tint.value.set(tint); }
   }
 }
-const GRIP = new THREE.Matrix4(), TURN = new THREE.Euler();
+const TURN = new THREE.Euler();
 
 // Hanging cloth, scarves and braids: chains of points that swing, with a cross-section swept along them.
 // All the pieces of one fighter share a single mesh.

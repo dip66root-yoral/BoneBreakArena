@@ -103,7 +103,7 @@ const readPlayer = i => readKeys(i) | readPad(i);
 
 const audio = new AudioManager(), announcer = new Announcer(audio);
 const speakAnnouncer = (text, options) => announcer.speak(text, options); // for example speakAnnouncer("Round 1", { dramatic: true })
-const THROAT = [0.95, 1.12, 0.64, 1.22, 1.06, 1.16, 0.88, 0.74, 0.84, 1.1]; // how deep each fighter's voice is: below 1 is deeper
+const THROAT = [0.8, 0.9, 0.56, 0.94, 0.86, 0.9, 0.74, 0.62, 0.72, 0.88]; // how deep each fighter's voice is: below 1 is deeper
 const wakeSound = e => { const first = !audio.ctx; audio.wake(!!e); if (first && audio.ctx) announcer.prepare(); };
 for (const name of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) addEventListener(name, wakeSound, true); // phones only count lifting the finger
 wakeSound(); // Browsers that know the game let the music start by itself. Everywhere else it is loaded now and starts with the first touch.
@@ -252,6 +252,15 @@ function overhead(i) {
 const fireColor = char => (OWN_FIRE[char] ? OWN_FIRE[char][1] : "#ff7a22");
 
 // Turns something that happened in the simulation into sound and light.
+// What landed: "blade", "blunt" or, for fists, feet and heads, nothing
+const BLUNT = new Set(["cane", "maul", "beaters", "marotte"]);
+function struckWith(i) {
+  const f = game.s.f[i], d = views[i].body.d, arm = d.weapon; if (f.st !== "attack") return null;
+  const { limb, name } = techniqueOf(f.char, f.move, IDLE[f.char], d, f.seq);
+  if (limb !== "w" && limb !== "butt" && !(arm.carry && limb === "n") && !(arm.pair && limb === "f")) return null;
+  return limb === "butt" || name === "pommel" || BLUNT.has(arm.kind) ? "blunt" : "blade";
+}
+
 function showEvent(e) {
   if (game.seen.has(e.key)) return; // online, the same event can arrive twice
   game.seen.add(e.key);
@@ -265,7 +274,7 @@ function showEvent(e) {
     ring(f.x, f.y - 90, 170, look.glow);
     for (let i = 0; i < 26; i++) addBit("ember", f.x + rand(-60, 60), f.y - rand(0, 180), rand(-1, 1), rand(-3, -0.5), rand(24, 50), rand(1.5, 4), look.glow);
   } else if (e.k === "hit") {
-    audio.hit({ damage: e.dmg, heavy: e.heavy || e.special, launch: f.st === "attack" && f.move === "launch", combo: e.combo, stop: game.s.freeze / 60, pan: sideOf(e.x), throat: speaker(1 - e.i).throat });
+    audio.hit({ damage: e.dmg, heavy: e.heavy || e.special, launch: f.st === "attack" && f.move === "launch", combo: e.combo, stop: game.s.freeze / 60, pan: sideOf(e.x), throat: speaker(1 - e.i).throat, arm: e.burn ? null : struckWith(e.i) });
     sparks(e.x, e.y, e.dir, e.heavy ? 26 : 12, e.heavy ? 17 : 11, look.glow);
     ink(e.x, e.y, e.dir, e.heavy ? 24 : 9, e.heavy ? 12 : 8);
     flash(e.x, e.y, e.heavy ? 150 : 90, look.glow, e.heavy ? 12 : 7);
@@ -338,15 +347,15 @@ function showEvent(e) {
 const FLIPS = new Set([3, 5, 9]);
 const IDLE = [
   [12, -4, 34, 98, 52, 104, -20, -44, 32, -4, 128, 0, 42, 16],
-  [5, -2, 30, 118, 70, 108, -14, -26, 22, 2, 0, 0, 44, 20],
-  [20, -16, 18, 62, 34, 84, -24, -40, 32, -10, 0, 0, 44, 28],
-  [18, -8, 30, 138, 66, 118, -32, -66, 44, -14, 0, 0, 46, 18],
+  [5, -2, 26, 92, 60, 100, -14, -26, 22, 2, 158, 0, 44, 20],
+  [20, -16, 22, 74, 40, 88, -24, -40, 32, -10, 146, 0, 44, 28],
+  [18, -8, 30, 132, 66, 112, -32, -66, 44, -14, 184, 0, 46, 18],
   [10, -4, 26, 84, 58, 96, -24, -46, 34, -4, 146, 0, 42, 18],
-  [-3, 8, 8, 78, 60, 142, -18, -34, 26, 4, 0, 0, 50, 34],
-  [14, -8, 32, 132, 62, 112, -26, -48, 36, -8, 0, 0, 44, 20],
-  [22, -10, 24, 96, 42, 108, -26, -42, 34, -8, 0, 0, 40, 30],
+  [-3, 8, 8, 86, 60, 138, -18, -34, 26, 4, 142, 0, 50, 34],
+  [14, -8, 32, 118, 62, 104, -26, -48, 36, -8, 164, 0, 44, 20],
+  [22, -10, 24, 84, 46, 98, -26, -42, 34, -8, 138, 0, 40, 30],
   [6, -2, 26, 72, -34, 30, -16, -30, 24, 2, 104, 0, 38, 14],
-  [10, -6, 20, 150, 84, 126, -28, -56, 38, -8, 0, 0, 48, 26],
+  [10, -6, 24, 88, 64, 104, -28, -56, 38, -8, 122, 0, 48, 26],
 ];
 const POSE = {
   crouch: [24, -14, 74, 160, 66, 156, 20, -84, 84, -22, 172, 0, 30, 14],
@@ -484,7 +493,7 @@ function hideBodies() { for (const k in bodies) bodies[k].root.visible = false; 
 function makeView(char, side, alt) {
   return { char, side, look: LOOKS[char], body: bodyFor(char, side, alt), pose: IDLE[char].slice(), clock: 0, lastX: null, streak: [],
            px: 0, py: 0, ox: 0, oy: 0, flash: 0, nometer: 0, cold: 0, burning: 0, burnt: -1, ice: 0, joints: null, stand: null, scene: null, away: false,
-           from: IDLE[char].slice(), act: IDLE[char].slice(), seq: -1, spin: 0, hop: 0, shift: 0, foot: null, trail: [], hurt: {}, took: "head", airtime: 0,
+           from: IDLE[char].slice(), act: IDLE[char].slice(), seq: -1, spin: 0, hold: 1, hop: 0, shift: 0, foot: null, trail: [], hurt: {}, took: "head", airtime: 0,
            speed: new Array(14).fill(0), fall: "back", pain: 0, effort: 0, blink: 0, since: 0, was: "", seen: 0, absorb: 0, tired: 0, pivot: 0, faced: 0,
            plant: 0, gait: 0, sink: 1, legs: [0, 0, 0, 0], feet: [{ x: 0, up: 0, step: null }, { x: 0, up: 0, step: null }] };
 }
@@ -512,16 +521,18 @@ function updateView(v, f, frozen, scene = null) {
   v.airtime = f.y < 0 && (f.st === "hit" || f.st === "ko") ? v.airtime + (game && game.s.phase === "ko" && game.s.pt < Sim.KO_SLOW_TICKS ? 0.3 : 1) : 0;
   const tech = striking ? techniqueOf(f.char, f.move, guard, d, f.seq) : null, move1 = striking ? CHARS[f.char].moves[f.move] : null;
   if (striking) {
-    if (v.seq !== f.seq) { v.seq = f.seq; v.from = v.pose.slice(); v.from[11] -= 360 * Math.round(v.from[11] / 360); v.trail.length = 0; }
+    if (v.seq !== f.seq) { v.seq = f.seq; v.from = v.pose.slice(); v.from[11] -= 360 * Math.round(v.from[11] / 360); if (Math.abs(v.from[10] - guard[10]) > 270) v.from[10] = nearest(v.from[10], guard[10]); v.trail.length = 0; }
     attackPose(tech, v.from, move1, f.t, v.act);
     for (let i = 0; i < 14; i++) v.pose[i] += (v.act[i] - v.pose[i]) * 0.9;
+    v.hold += ((tech.hold) - v.hold) * 0.45;
     v.spin = v.act.spin; v.hop = v.act.hop; v.speed.fill(0);
   } else if (scene) { // an entrance says exactly where everything is
     for (let i = 0; i < 14; i++) v.pose[i] = scene.pose[i];
-    v.spin = scene.spin; v.hop = 0; v.speed.fill(0);
+    v.spin = scene.spin; v.hold = scene.hold; v.hop = 0; v.speed.fill(0);
   } else {
     const [target, rate] = targetPose(f, v.clock, v), k = frozen ? rate * 0.5 : rate;
     if (target.spinTurn) target[11] = target.spinTurn;
+    if (Math.abs(v.pose[10] - target[10]) > 270) v.pose[10] = nearest(v.pose[10], target[10]); // after a full twirl
     for (const i of target.exact ? [10, 11] : [11]) v.pose[i] -= 360 * Math.round((v.pose[i] - target[i]) / 360); // the short way round
     const loose = !frozen && !target.exact && (f.st === "idle" || f.st === "walk" || f.st === "hit" && !target.spinTurn && f.y === 0);
     for (let i = 0; i < 14; i++) {
@@ -529,6 +540,7 @@ function updateView(v, f, frozen, scene = null) {
       if (loose && SPRING[i]) v.pose[i] += v.speed[i] = v.speed[i] * 0.6 + gap * k * 0.5; // has weight: swings a little past where it is going, then settles
       else { v.pose[i] += gap * (i === 11 && (target.spinTurn || target.exact) ? 0.85 : k); v.speed[i] = 0; }
     }
+    v.hold += ((target.hold ?? (/^(idle|walk|crouch|block|jump)$/.test(f.st) ? 1 : 0)) - v.hold) * 0.3;
     v.spin = (target.spin || 0) + 180 * smooth(v.pivot); if (target.hop) v.hop = target.hop; else v.hop *= 0.6;
   }
   const move = v.lastX === null || Math.abs(f.x - v.lastX) > 60 ? 0 : (f.x - v.lastX) * f.face;
@@ -539,7 +551,7 @@ function updateView(v, f, frozen, scene = null) {
   // A blow is driven off the planted foot: it stays put while the hips travel over it
   if (!tech || !tech.plant || Math.abs(v.spin % 360) > 25) { v.foot = null; v.shift *= striking ? 0.9 : 0.84; }
   v.body.lift = v.hop - f.y;
-  v.body.setPose(full, v.clock, move * 0.9, shift + v.shift, lively * Math.sin(v.clock * MANNER[f.char][0] * 0.05 + f.char));
+  v.body.setPose(full, v.clock, move * 0.9, shift + v.shift, lively * Math.sin(v.clock * MANNER[f.char][0] * 0.05 + f.char), v.hold);
   const P = v.body.pose3.p, turned = v.spin * Math.PI / 180, cosT = Math.cos(turned), sinT = Math.sin(turned), at = i => ({ x: P[i].x * cosT - P[i].z * sinT, y: -P[i].y - v.hop });
   if (tech && tech.plant && Math.abs(v.spin % 360) <= 25) {
     const x = P[tech.plant === "N" ? 13 : 16].x - v.shift;
@@ -580,13 +592,14 @@ function placeFighter(f, v, alpha) {
  * The streak a blow leaves in the air follows the fist, foot or blade itself. followLimb remembers where it has been,
  * as [tip x, tip y, inner x, inner y] beside the fighter, and drawTrail stretches a see-through ribbon over it.
  */
-const BLADE = { 0: 92, 4: 82, 8: 88 };
 function followLimb(v, f, tech, m) {
   if (f.t < m.startup - 4 || f.t > m.startup + m.active + 2) return;
   const { p, m: bones } = v.body.pose3, a = v.spin * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
-  const flat = q => [q.x * cos - q.z * sin, -q.y - v.hop], [tip, inner] = { n: [7, 6], f: [10, 9], N: [13, 12], F: [16, 15], w: [7, 7], head: [4, 3], elbow: [6, 5], knee: [12, 11], shoulder: [8, 2] }[tech.limb];
+  const flat = q => [q.x * cos - q.z * sin, -q.y - v.hop], [tip, inner] = { n: [7, 6], f: [10, 9], N: [13, 12], F: [16, 15], w: [7, 7], butt: [7, 7], head: [4, 3], elbow: [6, 5], knee: [12, 11], shoulder: [8, 2] }[tech.limb];
   let [tx, ty] = flat(p[tip]); const [ix, iy] = flat(p[inner]);
-  if (tech.limb === "w") { const w = v.body.blade, L = BLADE[f.char] || 80; tx += Math.sin(w) * L * cos; ty += Math.cos(w) * L; }
+  const arm = v.body.d.weapon, end = tech.limb === "butt" ? v.body.tip(-(arm.butt || 40)) : (tech.limb === "n" && arm.carry || tech.limb === "f" && arm.pair) && f.move !== "special" ? v.body.tip(arm.long, tech.limb === "f") : null;
+  if (end) [tx, ty] = flat(end); // a weapon carried through the blow strikes with its own end
+  else if (tech.limb === "w") { const w = v.body.blade, L = v.body.d.weapon.long; tx += Math.sin(w) * L * cos; ty += Math.cos(w) * L; }
   else { const k = f.char === 1 ? 2 : tech.limb === "N" || tech.limb === "F" ? 1.36 : tech.limb === "knee" ? 1.15 : 1.5; tx = ix + (tx - ix) * k; ty = iy + (ty - iy) * k; } // out to the knuckles or toes, and for Morwen the shadow reaches further
   v.trail.push([tx, ty, ix, iy]); if (v.trail.length > 9) v.trail.shift();
 }
@@ -603,7 +616,7 @@ function drawTrail(f, v, x, y) {
     line.push([0, 1, 2, 3].map(k => 0.5 * (2 * b[k] + (d[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * d[k] - e[k]) * t * t + (3 * b[k] - a[k] - 3 * d[k] + e[k]) * t * t * t)));
   }
   line.push(pts[pts.length - 1]);
-  const color = v.look.glow, last = line.length - 1, wide = tech.limb === "w" ? 0.62 : m.heavy ? 0.5 : 0.34;
+  const color = v.look.glow, last = line.length - 1, wide = tech.limb === "w" || tech.limb === "n" ? 0.62 : m.heavy ? 0.5 : 0.34;
   ctx.save(); ctx.translate(x, y); ctx.scale(f.face, 1); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
   const [hx, hy] = line[last], [ax, ay] = line[0], g = ctx.createLinearGradient(ax, ay, hx + 0.01, hy);
   g.addColorStop(0, rgba(color, 0)); g.addColorStop(0.55, rgba(color, 0.5)); g.addColorStop(1, rgba(color, 1)); ctx.fillStyle = g;
@@ -629,15 +642,22 @@ function drawAura(f, v) {
   const x = v.sx, y = v.sy, hand = k => [x + v.joints[k].x * f.face, y + v.joints[k].y], m = f.st === "attack" ? CHARS[f.char].moves[f.move] : null;
   ctx.globalCompositeOperation = "lighter";
   for (const s of v.streak) { const t = s.life / 16; glow(s.x, s.y - 90, 85, v.look.glow, t * 0.32, 1); glow(s.x, s.y - 60, 120, v.look.glow, t * 0.25, 0.25); }
-  const burning = { 1: 18, 6: 11, 9: 20 }[f.char];
+  const arm = v.body.d.weapon, blade = (l, other) => { const p = v.body.tip(l, other), a = v.spin * Math.PI / 180; return [x + (p.x * Math.cos(a) - p.z * Math.sin(a)) * f.face, y - p.y - v.hop]; };
+  if (f.char === 9) for (const [l, size, seed] of [[92, 27, 4], [-54, 20, 9]]) { // her staff burns at both ends
+    const [bx, by] = blade(l); glow(bx, by, (m ? 46 : 32) + 4 * Math.sin(v.clock * 0.3 + seed), v.look.glow, 0.55); flame(ctx, bx, by + 10, size * (m ? 1.25 : 1), { char: 9, seed, time: v.clock, alpha: 0.9, tall: 0.9 });
+    if (v.clock % 4 === 0) addBit("ember", bx, by, rand(-0.4, 0.4), rand(-1.8, -0.6), 26, 3, v.look.glow);
+  }
+  if (f.char === 1) glow(...blade(74), 26 + 4 * Math.sin(v.clock * 0.2), v.look.glow, 0.4);
+  if (f.char === 2) { const [bx, by] = blade(68); glow(bx, by, 46 + 5 * Math.sin(v.clock * 0.12), v.look.glow, 0.32); if (v.clock % 8 === 0) addBit("ember", bx + rand(-16, 16), by, rand(-0.3, 0.3), rand(-1.4, -0.4), 30, 2.4, v.look.glow); }
+  if (f.char === 6) for (const other of [false, true]) { const q = blade(43, other); glow(...q, 17 + 3 * Math.sin(v.clock * 0.3), v.look.glow, 0.45); if ((v.clock + (other ? 5 : 0)) % 11 < 2) zigzag(...q, q[0] + rand(-24, 24), q[1] + rand(-24, 24), "#cfe0ff", 1.5); }
+  const burning = { 1: 14 }[f.char];
   if (burning) for (const k of ["haF", "haB"]) {
     glow(...hand(k), (burning + Math.sin(v.clock * 0.3) * 3) * (m ? 1.5 : 1), v.look.glow, 0.6);
-    if (v.clock % 5 === 0 && f.char !== 6) addBit("ember", ...hand(k), rand(-0.4, 0.4), rand(-1.8, -0.6), 26, f.char === 9 ? 3.5 : 2, v.look.glow);
-    if (f.char === 6 && v.clock % 9 < 2) zigzag(...hand(k), hand(k)[0] + rand(-26, 26), hand(k)[1] + rand(-26, 26), "#cfe0ff", 1.5);
+    if (v.clock % 5 === 0) addBit("ember", ...hand(k), rand(-0.4, 0.4), rand(-1.8, -0.6), 26, 2, v.look.glow);
   }
   if (f.char === 2 && v.clock % 6 === 0) addBit("ember", x + rand(-35, 35), y - rand(60, 180), rand(-0.4, 0.4), rand(-1.6, -0.5), 34, 2, v.look.glow);
   if (f.char === 4 && v.clock % 12 === 0) addBit("ember", x + rand(-30, 30), y - rand(40, 180), rand(-0.6, 0.6), rand(0.2, 0.8), 40, 1.6, "#dff4ff");
-  if (burning && f.char !== 6) for (const k of ["haF", "haB"]) flame(ctx, hand(k)[0], hand(k)[1] + 9, f.char === 9 ? 21 : 15, { char: f.char, seed: k === "haF" ? 3 : 8, time: v.clock, alpha: 0.85, tall: 0.8 });
+  if (burning) for (const k of ["haB"]) flame(ctx, hand(k)[0], hand(k)[1] + 9, 15, { char: f.char, seed: k === "haF" ? 3 : 8, time: v.clock, alpha: 0.85, tall: 0.8 });
   if (f.char === 2) for (let i = 0; i < 2; i++) flame(ctx, x + (v.joints.chest.x + (i ? 24 : -26)) * f.face, y + v.joints.chest.y - 16, 22, { seed: i * 5 + 2, time: v.clock, alpha: 0.7, tall: 0.7 });
   if (m && m.burn && f.t < m.startup + 5) { // fire gathers in the hands before it is thrown
     const u = clamp(f.t / m.startup, 0, 1), tone = fireColor(f.char);
@@ -1142,7 +1162,7 @@ function stageHand(v, f) {
     clearFog: () => { for (const b of bits) if (b.kind === "dust") { b.vx = Math.sign(b.x - x || 1) * rand(12, 24); b.life = Math.min(b.life, 26); } },
     fireRing: (n, r) => { for (let i = 0; i < many(n); i++) { const a = rand(0, TAU); addBit("ember", x + Math.cos(a) * r, Math.sin(a) * r * 0.16, rand(-0.3, 0.3), rand(-3.4, -1), rand(18, 38), rand(5, 13), i % 3 ? "#ff7a22" : "#ffd070"); } },
     hands: n => { for (const k of ["haF", "haB"]) for (let i = 0; i < n; i++) addBit("ember", x + v.joints[k].x * f.face, y + v.joints[k].y, rand(-0.5, 0.5), rand(-0.8, 0.2), rand(16, 34), rand(5, 10), i % 2 ? "#ff7a22" : "#ffc060"); },
-    tip: n => { const j = v.joints && v.joints.haF, L = BLADE[f.char] || 80, a = v.body.blade; if (j) sparks(x + (j.x + Math.sin(a) * L) * f.face, Math.min(-1, j.y + Math.cos(a) * L), -f.face, n, 9, "#ffb060"); },
+    tip: n => { const j = v.joints && v.joints.haF, L = v.body.d.weapon.long, a = v.body.blade; if (j) sparks(x + (j.x + Math.sin(a) * L) * f.face, Math.min(-1, j.y + Math.cos(a) * L), -f.face, n, 9, "#ffb060"); },
     snort: () => { const j = v.joints.head; for (let i = 0; i < 10; i++) addBit("dust", x + (j.x + 14) * f.face, y + j.y + 6, f.face * rand(2, 6), rand(0, 2), rand(20, 34), rand(7, 13), "#cfc3b3"); },
   };
 }
@@ -1403,7 +1423,7 @@ function drawCards() {
     el.hidden = i === 1 && !second;
     el.classList.toggle("locked", pick.locked[i]);
     el.style.setProperty("--c", LOOKS[pick.chars[i]].card);
-    el.innerHTML = `<h3>${c.name}</h3><p>${c.title}</p>` + ["speed", "power", "range"].map(s => `<span class="stat">${s[0].toUpperCase() + s.slice(1)}<i style="--v:${c.stats[s]}"></i></span>`).join("") + `<b>${c.special}</b><small>${c.specialInfo}</small>`;
+    el.innerHTML = `<h3>${c.name}</h3><p>${c.title}<em>${c.arm}</em></p>` + ["speed", "power", "range"].map(s => `<span class="stat">${s[0].toUpperCase() + s.slice(1)}<i style="--v:${c.stats[s]}"></i></span>`).join("") + `<b>${c.special}</b><small>${c.specialInfo}</small>`;
     if (second || i === 0) world3d.hurry(pick.chars[i]);
   }
 }
@@ -1590,7 +1610,7 @@ $("copyLink").addEventListener("click", async () => {
 function onKey(e) {
   if (screen === "title") { if (!/^(Shift|Control|Alt|Meta|F\d|Tab|Caps)/.test(e.code)) { e.preventDefault && e.preventDefault(); enter(); } return; }
   if (e.code === "KeyM") setSound(audio.muted);
-  if (e.code === "KeyB") showBoxes = !showBoxes;
+  if (e.code === "KeyB" && params.has("debug")) showBoxes = !showBoxes; // the hit areas, only for working on the game: add ?debug to the address
   if (e.code === "KeyP") { showSpeed = !showSpeed; $("speed").hidden = !showSpeed; }
   if (e.code === "Escape") {
     if (!$("help").hidden) return ACTIONS.closeHelp();

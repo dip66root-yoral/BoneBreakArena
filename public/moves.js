@@ -12,8 +12,9 @@
  *                { a: [thigh, shin] } gives angles instead, for kicks and jumps
  *   h            how high the hips are, 1 is straight legs      out    elbows away from the body
  *   w            weapon angle          turn   somersault          spin   turning round on the spot
+ *   hold         1: the other hand is on a heavy weapon too. It is in the guard, and in attacks made with the weapon
  * Anything left out stays as in the fighter's own guard.
- *   limb: what does the hitting (n, f, N, F, w, head, elbow, knee, shoulder)   plant: the foot that keeps its place on the floor   hop: height of the leap
+ *   limb: what does the hitting (n, f, N, F, w, butt for the other end of the weapon, head, elbow, knee, shoulder)   plant: the foot that keeps its place on the floor   hop: height of the leap
  */
 const BACK = { N: -0.5, F: 0.32, h: 0.86 }, LUNGE = { N: [-0.62, 0.07], F: 0.5, h: 0.78 }, DEEP = { N: [-0.72, 0.12], F: 0.62, h: 0.67 },
   SINK = { N: -0.36, F: 0.44, h: 0.52 }, TALL = { N: [-0.3, 0.05], F: 0.26, h: 0.95 }, TUCK = { N: { a: [30, -70] }, F: { a: [84, -28] } }, TRAIL = { N: { a: [-40, -82] }, F: { a: [48, -44] } };
@@ -93,6 +94,15 @@ const TECH = {
   skewer: { limb: "w", wind: { lean: 34, yaw: 40, n: [-14, 56], f: [6, 76], w: 78, ...SINK }, hit: { lean: 18, head: -12, yaw: -10, n: [100, 104], f: [92, 112], w: 108, ...DEEP }, past: { lean: 6, head: -16, yaw: -10, n: [118, 126], f: [110, 130], w: 130, ...LUNGE } },
   pommel: { limb: "n", wind: { lean: -4, yaw: 74, n: [-6, 140], f: [76, 104], w: 206, ...BACK }, hit: { lean: 28, yaw: -32, n: [88, 92], f: [10, 80], w: 244, ...LUNGE }, past: { lean: 32, yaw: -44, n: [80, 96], f: [0, 70], w: 226, ...LUNGE } }, // the butt of the weapon
 
+  // ----- Heavy weapons, held in both hands -----
+  cleave: { limb: "w", wind: { lean: 12, yaw: 66, n: [54, 60], f: [66, 90], w: 96, ...BACK, spin: 62 }, hit: { lean: 26, yaw: 4, n: [84, 86], f: [70, 84], w: 90, ...DEEP, spin: 0 }, past: { lean: 20, yaw: -60, n: [88, 120], f: [50, 90], w: 104, ...DEEP, spin: -66 } }, // the whole body turned behind a level swing
+  hookpull: { limb: "w", wind: { lean: 24, yaw: 40, n: [100, 120], f: [70, 100], w: 150, ...LUNGE }, hit: { lean: 34, yaw: -20, n: [92, 92], f: [60, 80], w: 88, ...DEEP }, past: { lean: -12, yaw: 50, n: [20, 100], f: [40, 110], w: 82, ...BACK } }, // hooked behind the neck and dragged in
+  twirl: { limb: "w", endw: 360, wind: { lean: -6, yaw: 60, n: [40, 90], f: [30, 96], w: 170, ...BACK }, hit: { lean: 22, yaw: -20, n: [86, 88], f: [-30, 20], w: 446, ...DEEP }, past: { lean: 24, yaw: -44, n: [60, 70], f: [-40, 10], w: 540, ...DEEP }, hold: 0 }, // the staff spun once round in one hand
+  buttend: { limb: "butt", wind: { lean: -4, yaw: 60, n: [60, 120], f: [40, 110], w: 176, ...BACK }, hit: { lean: 28, yaw: -30, n: [70, 100], f: [80, 96], w: 282, ...LUNGE }, past: { lean: 30, yaw: -36, n: [66, 110], f: [76, 104], w: 292, ...LUNGE }, hold: 1 },
+  // ----- A weapon in each hand -----
+  scissor: { limb: "n", wind: { lean: -8, yaw: 14, n: [136, 180], f: [30, 30], out: 64, ...BACK }, hit: { lean: 28, yaw: 2, n: [84, 76], f: [88, 104], out: 6, ...DEEP }, past: { lean: 36, yaw: -6, n: [30, 40], f: [120, 140], out: -8, ...DEEP } },
+  twinfall: { limb: "n", wind: { lean: -24, head: -8, yaw: 16, n: [170, 206], f: [160, 200], out: 26, N: -0.46, F: [0.34, 0.08], h: 0.93 }, hit: { lean: 40, yaw: 0, n: [80, 76], f: [76, 72], out: 10, ...DEEP }, past: { lean: 54, yaw: 0, n: [34, 22], f: [30, 20], out: 12, ...DEEP } },
+
   // ----- In the air -----
   airpunch: { limb: "n", wind: { lean: -4, yaw: 60, n: [0, 96], f: [40, 110], ...TUCK }, hit: { lean: 32, yaw: -26, n: [72, 68], f: [-30, 20], ...TRAIL }, past: { lean: 34, yaw: -36, n: [54, 44], f: [-30, 30], ...TRAIL } },
   airsmash: { limb: "n", wind: { lean: -24, head: -8, yaw: 24, n: [188, 214], f: [178, 210], ...TUCK }, hit: { lean: 44, yaw: -8, n: [62, 54], f: [56, 50], ...TRAIL }, past: { lean: 56, yaw: -10, n: [20, 0], f: [16, 0], ...TRAIL } },
@@ -111,7 +121,7 @@ const TECH = {
   // ----- Special moves -----
   slashdash: { limb: "w", wind: { lean: 40, head: -18, yaw: -50, n: [34, 136], f: [18, 74], w: -70, ...SINK }, hit: { lean: 44, head: -22, yaw: 0, n: [88, 90], f: [-60, -50], w: 90, N: [-0.84, 0.16], F: 0.6, h: 0.6 }, past: { lean: 30, head: -10, yaw: 84, n: [72, 50], f: [-60, -10], w: 30, out: 50, N: [-0.8, 0.14], F: 0.6, h: 0.62 } },
   hurl: { limb: "n", wind: { lean: -14, head: -10, yaw: 58, n: [150, 178], f: [128, 170], out: 26, ...BACK }, hit: { lean: 26, yaw: -4, n: [92, 90], f: [82, 88], ...DEEP }, past: { lean: 30, yaw: -10, n: [84, 82], f: [76, 80], ...DEEP } },
-  quake: { limb: "n", hop: 40, wind: { lean: -26, head: -16, yaw: 40, n: [184, 200], f: [176, 196], out: 26, N: { a: [-10, -70] }, F: { a: [50, -40] } }, hit: { lean: 64, head: -10, yaw: 6, n: [36, 10], f: [28, 6], ...SINK, F: 0.56, h: 0.46 }, past: { lean: 68, head: -14, yaw: 6, n: [32, 6], f: [26, 4], ...SINK, F: 0.56, h: 0.44 } },
+  quake: { limb: "w", hop: 40, wind: { w: 236, lean: -26, head: -16, yaw: 40, n: [184, 200], f: [176, 196], out: 26, N: { a: [-10, -70] }, F: { a: [50, -40] } }, hit: { lean: 64, head: -10, yaw: 6, n: [36, 10], f: [28, 6], w: 56, ...SINK, F: 0.56, h: 0.46 }, past: { lean: 68, head: -14, yaw: 6, n: [32, 6], f: [26, 4], w: 40, ...SINK, F: 0.56, h: 0.44 } },
   blink: { limb: "N", plant: "", hop: 20, wind: { lean: 40, yaw: 20, n: [80, 140], f: [40, 120], ...TUCK, spin: -120 }, hit: { lean: -44, head: 24, yaw: -60, N: { a: [94, 92] }, F: { a: [40, -60] }, n: [-60, -30], f: [60, 120], spin: -350 }, past: { lean: -30, head: 16, yaw: -80, N: { a: [80, 60] }, F: { a: [30, -40] }, n: [-60, -20], f: [60, 120], spin: -384 }, end: -360 },
   breath: { limb: "f", wind: { lean: -12, head: -12, yaw: 56, n: [40, 150], f: [70, 176], out: 18, ...BACK }, hit: { lean: 28, head: -6, yaw: 60, n: [20, 60], f: [92, 96], w: 40, out: 20, ...DEEP }, past: { lean: 32, head: -8, yaw: 56, n: [10, 50], f: [96, 100], w: 30, out: 20, ...DEEP } },
   lob: { limb: "n", wind: { lean: -20, yaw: 74, n: [196, 232], f: [90, 104], N: -0.5, F: [0.4, 0.14], h: 0.92 }, hit: { lean: 32, yaw: -28, n: [98, 84], f: [-44, 10], ...LUNGE }, past: { lean: 42, yaw: -48, n: [40, 20], f: [-60, 0], ...LUNGE } },
@@ -125,15 +135,15 @@ const TECH = {
 // Where there are two, they take turns, so the same button does not always look the same.
 const FORMS = [
   "cut/halfmoon rise/snap draw/pommel thrust/reverse lowcut/lowkick overhead/skewer spincut/reverse riser dashcut/leapcut aircut aircleave slashdash swordfire",        // Jinzo: one clean blade line after another
-  "claw/slap palms/chop whirl/drag palms/claw lowblow/lowkick drag/club burst/whirl uplift/palmrise glide/superman airpunch airsmash hurl throwfire",                // Morwen: open hands, floats more than steps
-  "bodyhook/chop hook/club headbutt/elbow shoulder/cross lowblow/stomp hammer/overhand clap/club uppercut/uplift leapsmash/bodyslam airpunch airsmash quake heave", // Magnarr: a rockfall
-  "snap/jab round/heelhook high/kneeup side/snap sweep/lowspin spinkick/axe tornado/heelhook flash/highsnap flykick/risekick airkick/airaxe airwheel blink spitfire",  // Nyx: never the right way up
+  "cut/claw rise/hookpull reverse/halfmoon hookpull/palms lowcut/drag overhead/cleave spincut/burst riser/uplift leapcut/glide aircut aircleave hurl throwfire",       // Morwen: reaps, and drags them back in
+  "buttend/bodyhook halfmoon/cut skewer/headbutt shoulder/thrust lowcut/stomp overhead/cleave spincut/overhead riser/uplift leapcut/bodyslam aircut aircleave quake heave", // Magnarr: a rockfall with a handle
+  "cut/jab reverse/heelhook scissor/kneeup draw/side lowspin/lowcut scissor/spinkick tornado/spincut flash/riser flykick/dashcut airkick/aircut airaxe/aircleave blink spitfire", // Nyx: two claws, and never the right way up
   "thrust/cut draw/snap cut/reverse thrust/pommel lowcut/lowkick spincut/skewer overhead/halfmoon riser leapcut/farthrust aircut aircleave breath swordfire",         // Skade: a hunter's spear work with a sword
-  "slap/jab snap/stomp round/heelhook knee/snap sweep/lowspin wheel/clap axe/tornado highsnap/flash dropkick/risekick airkick/airpunch airaxe/airwheel lob throwfire/spitfire",  // Motley: a tumbler
-  "jab/chop cross/bodyhook hook/kneeup elbow/kneeup lowblow/lowkick drums/overhand backfist/club uppercut/palmrise superman/flykick airpunch airsmash summon throwfire", // Adisa: boxing in drum time
-  "jab/chop elbow/bodyhook headbutt/hook shoulder/stomp lowblow/lowkick overhand/club hammer/clap toss/uppercut gore/bodyslam airpunch airsmash charge heave",      // Brakka: horns and shoulders
+  "slap/cut snap/rise round/reverse thrust/knee lowspin/lowcut overhead/wheel spincut/tornado highsnap/riser leapcut/dropkick aircut/airkick aircleave/airaxe lob throwfire/spitfire", // Motley: a tumbler with a club
+  "jab/chop cross/hook drums/elbow twinfall/kneeup lowblow/lowkick hammer/drums backfist/twinfall uppercut/uplift leapsmash/superman airpunch airsmash summon throwfire", // Adisa: beats them in drum time
+  "cut/buttend halfmoon/elbow rise/headbutt skewer/shoulder lowcut/stomp cleave/overhead spincut/cleave riser/toss leapcut/gore aircut aircleave charge heave",        // Brakka: a woodcutter's swing behind horns
   "thrust/snap cut/pommel snap/rise thrust/reverse lowcut/lowkick draw/halfmoon spincut/overhead riser farthrust/dashcut aircut aircleave scatter swordfire",          // Dr. Corvin: fences with a cane
-  "claw/backfist crescent/palms round/kneeup knee/crescent sweep/lowspin tornado/axe spinkick/whirl flash/highsnap flykick/glide airkick airwheel/airaxe pyre spitfire/throwfire", // Suri: a dance with fire
+  "thrust/buttend twirl/crescent halfmoon/kneeup thrust/skewer lowcut/sweep spincut/tornado twirl/overhead riser/flash farthrust/flykick aircut/airkick aircleave/airwheel pyre swordfire/spitfire", // Suri: a burning staff that never stops turning
 ].map(line => Object.fromEntries("l1 l2 l3 step low heavy heavy2 launch long airL airH special fire".split(" ").map((k, i) => [k, line.split(" ")[i].split("/")])));
 
 // ===== Turning the descriptions into angles =====
@@ -148,6 +158,7 @@ function legTo(x, down, T, S) {
 }
 // A described pose becomes the 14 angles the bodies understand, for one fighter's own guard and leg length.
 // The result also carries `spin`.
+const carriedAt = (upper, fore) => fore + 15 + 0.35 * Math.max(-40, Math.min(130, fore - upper)); // as carried() in fighters.js: a weapon with no angle of its own goes where the forearm goes
 function poseFrom(o, guard, d) {
   const p = guard.slice(), long = d.thigh + d.shin, h = (o.h || 0.92) * long;
   const put = (i, v) => { if (v !== undefined) p[i] = v; }, leg = (i, v, stand) => {
@@ -156,8 +167,8 @@ function poseFrom(o, guard, d) {
     [p[i], p[i + 1]] = legTo(x * long, h - up * long, d.thigh, d.shin);
   };
   put(0, o.lean); put(1, o.head); if (o.n) [p[2], p[3]] = o.n; if (o.f) [p[4], p[5]] = o.f;
-  leg(6, o.N, -0.44); leg(8, o.F, 0.24); put(10, o.w); p[11] = o.turn || 0; put(12, o.yaw); put(13, o.out);
-  p.spin = o.spin || 0;
+  leg(6, o.N, -0.44); leg(8, o.F, 0.24); put(10, o.w ?? (d.weapon && d.weapon.carry && o.n ? carriedAt(p[2], p[3]) : undefined)); p[11] = o.turn || 0; put(12, o.yaw); put(13, o.out);
+  p.spin = o.spin || 0; p.hold = o.hold ?? (o.n || o.f ? 0 : 1);
   return p;
 }
 
@@ -166,8 +177,8 @@ const techCache = new Map();
 function techniqueOf(char, move, guard, d, seq) {
   const list = FORMS[char][move], name = list[seq % list.length], key = `${char}:${move}:${name}`;
   if (!techCache.has(key)) {
-    const t = TECH[name], end = guard.slice(); end.spin = t.end || 0; end[11] = t.end2 || 0;
-    techCache.set(key, { name, limb: t.limb, hop: t.hop || 0, plant: t.plant === undefined ? (t.hop ? "" : "N") : t.plant, wind: poseFrom(t.wind, guard, d), hit: poseFrom(t.hit, guard, d), past: poseFrom(t.past, guard, d), end });
+    const t = TECH[name], end = guard.slice(); end.spin = t.end || 0; end[11] = t.end2 || 0; end[10] += t.endw || 0;
+    techCache.set(key, { name, limb: t.limb, hold: t.hold ?? (t.limb === "w" ? 1 : 0), hop: t.hop || 0, plant: t.plant === undefined ? (t.hop ? "" : "N") : t.plant, wind: poseFrom(t.wind, guard, d), hit: poseFrom(t.hit, guard, d), past: poseFrom(t.past, guard, d), end });
   }
   return techCache.get(key);
 }

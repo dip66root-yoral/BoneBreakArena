@@ -35,12 +35,11 @@ const ENTRANCES = [
       [209, fx => { fx.strike(); fx.flash(620, 30); fx.shake(18); fx.floor(320); fx.ring(170, -60); fx.embers(50, 80, 7); }], [214, fx => { fx.sound("land", 1.4); fx.dust(14, 7); }]],
     draw(t, a) { if (t > 116 && t < 211) { const k = rising(t, 116, 160), [x, y] = a.between("haF", "haB"); a.glow(x, y, 90 * k, 0.9); a.orb(x, y - 4, 26 * k); } },
   },
-  { // Magnarr: falls from the sky as a boulder, then stands up out of the crater
+  { // Magnarr: falls from the sky as a boulder, stands up out of the crater and beats the floor with his hammer
     call: 262, camera: [[0, 0, -110, 1.25], [34, 0, -40, 1.4], [60, 0, 0, 1.9], [170, 0, -20, 1.7], [240, 0, -30, 1.75], [300, 60, -14, 1.55]],
     keys: [[0, { lean: 80, head: 30, yaw: 40, n: [70, 160], f: [70, 160], N: { a: [130, -20] }, F: { a: [130, -20] }, turn: -300 }, { y: 760 }], [36, { lean: 80, head: 30, yaw: 40, n: [50, 90], f: [50, 90], ...KNEEL, h: 0.4, turn: 0 }, { y: 0, ease: "in" }], [104, { lean: 76, head: 24, yaw: 40, n: [30, 20], f: [26, 16], ...KNEEL, h: 0.42 }],
       [160, { lean: 10, head: 10, yaw: 50, n: [10, 30], f: [10, 30], ...WIDE, h: 0.92, out: 26 }],
-      [174, { lean: -8, head: -10, yaw: 54, n: [60, 170], f: [30, 60], ...WIDE, out: 60 }], [180, { lean: 4, yaw: 54, n: [26, 146], f: [40, 90], ...WIDE, out: 20 }], [190, { lean: -8, head: -10, yaw: 54, n: [40, 90], f: [70, 180], ...WIDE, out: 60 }], [196, { lean: 4, yaw: 54, n: [50, 100], f: [30, 150], ...WIDE, out: 20 }],
-      [206, { lean: -8, head: -10, yaw: 54, n: [60, 170], f: [30, 60], ...WIDE, out: 60 }], [212, { lean: 6, yaw: 54, n: [26, 146], f: [40, 90], ...WIDE, out: 20 }],
+      [172, { lean: -16, head: -10, yaw: 40, n: [150, 190], f: [140, 180], w: 224, hold: 1, ...WIDE, h: 0.92 }, { ease: "out" }], [180, { lean: 38, yaw: 14, n: [56, 40], f: [50, 40], w: 54, hold: 1, ...WIDE, h: 0.7 }, { ease: "in" }], [189, { lean: -16, head: -10, yaw: 40, n: [150, 190], f: [140, 180], w: 224, hold: 1, ...WIDE, h: 0.92 }, { ease: "out" }], [196, { lean: 38, yaw: 14, n: [56, 40], f: [50, 40], w: 54, hold: 1, ...WIDE, h: 0.7 }, { ease: "in" }], [205, { lean: -16, head: -10, yaw: 40, n: [150, 190], f: [140, 180], w: 224, hold: 1, ...WIDE, h: 0.92 }, { ease: "out" }], [212, { lean: 38, yaw: 14, n: [56, 40], f: [50, 40], w: 54, hold: 1, ...WIDE, h: 0.7 }, { ease: "in" }],
       [234, { lean: -28, head: -34, yaw: 56, n: [96, 120], f: [96, 120], ...WIDE, out: 76 }], [268, { lean: -24, head: -30, yaw: 56, n: [90, 130], f: [90, 130], ...WIDE, out: 76 }], [298, GUARD]],
     tint: t => ["#ff7a2a", during(t, 104, 170) ? 0.2 * Math.sin(Math.PI * rising(t, 104, 170)) : during(t, 226, 280) ? 0.22 * Math.sin(Math.PI * rising(t, 226, 280)) : 0],
     events: [[4, fx => fx.sound("thunder", 0.5)], ...Array.from({ length: 11 }, (_, i) => [3 + i * 3, fx => fx.embers(8, 40, 3)]), [36, fx => { fx.strike(); fx.sound("boom", 1.2); fx.shake(34); fx.flash(900, 34); fx.floor(420); fx.floor(260); fx.dust(40, 14); fx.rocks(46); fx.embers(50, 90, 9); }],
@@ -122,13 +121,13 @@ function entranceAt(char, t, guard, d) {
   const e = ENTRANCES[char], keys = (entranceCache[char] ??= e.keys.reduce((list, [at, pose, extra = {}]) => {
     const last = list[list.length - 1] || { x: 0, y: 0 };
     const p = poseFrom(pose, guard, d); // turns and weapons that are not mentioned stay the way they were, instead of unwinding
-    if (last.pose) { if (pose.turn === undefined) p[11] = nearest(0, last.pose[11]); if (pose.w === undefined) p[10] = nearest(guard[10], last.pose[10]); if (pose.spin === undefined) p.spin = nearest(0, last.pose.spin); }
+    if (last.pose) { if (pose.turn === undefined) p[11] = nearest(0, last.pose[11]); if (pose.w === undefined) p[10] = nearest(p[10], last.pose[10]); if (pose.spin === undefined) p.spin = nearest(0, last.pose.spin); }
     list.push({ at, pose: p, x: extra.x ?? last.x, y: extra.y ?? 0, walk: !!extra.walk, ease: extra.ease }); return list;
   }, []));
   let i = keys.findIndex(k => k.at > t); if (i < 0) i = keys.length - 1; i = Math.max(1, i);
   const a = keys[i - 1], b = keys[i], u = unit((t - a.at) / (b.at - a.at)), q = b.ease === "in" ? u * u : b.ease === "out" ? 1 - (1 - u) ** 2 : b.ease === "line" ? u : smooth(u), mid = (p, r) => p + (r - p) * q;
   const pose = a.pose.map((v, k) => mid(v, b.pose[k]));
-  return { pose, spin: mid(a.pose.spin, b.pose.spin), x: b.walk ? a.x + (b.x - a.x) * u : mid(a.x, b.x), y: mid(a.y, b.y), walk: b.walk && u < 1, hidden: (e.hide || []).some(([p, r]) => during(t, p, r)), tint: e.tint ? e.tint(t) : ["#000", 0], shake: e.jitter ? e.jitter(t) : 0 };
+  return { pose, hold: mid(a.pose.hold, b.pose.hold), spin: mid(a.pose.spin, b.pose.spin), x: b.walk ? a.x + (b.x - a.x) * u : mid(a.x, b.x), y: mid(a.y, b.y), walk: b.walk && u < 1, hidden: (e.hide || []).some(([p, r]) => during(t, p, r)), tint: e.tint ? e.tint(t) : ["#000", 0], shake: e.jitter ? e.jitter(t) : 0 };
 }
 function entranceCamera(char, t) {
   const list = ENTRANCES[char].camera; let i = list.findIndex(k => k[0] > t); if (i < 0) i = list.length - 1; i = Math.max(1, i);

@@ -6,7 +6,7 @@
  */
 import * as THREE from "/vendor/three.module.js";
 import { MeshoptSimplifier } from "/meshopt/meshopt_simplifier.js";
-import { DESIGNS, sculpt, sculptClay, restMatrices, weaponMesh, Fighter3D } from "/tools/fighters.js";
+import { DESIGNS, WEAPONS, sculpt, sculptClay, restMatrices, weaponMesh, Fighter3D } from "/tools/fighters.js";
 import { makeMaterial, mirrored, B } from "/tools/sculpt.js";
 import { Stage } from "/tools/stage.js";
 
@@ -58,7 +58,7 @@ export async function fighter(i) {
     const o = new THREE.Object3D(); o.position.set(p.at.x || 0, p.at.y || 0, p.at.z || 0); o.rotation.set(p.at.rx || 0, p.at.ry || 0, p.at.rz || 0); o.scale.setScalar(p.at.s || 1); o.updateMatrix();
     put(p.g, p.bone, rest[p.bone].clone().multiply(o.matrix));
   }
-  if (d.weapon) { const g = weaponMesh(d.weapon, new THREE.MeshBasicMaterial()); g.updateMatrixWorld(true); g.traverse(o => o.isMesh && put(o.geometry, 17, o.matrixWorld)); }
+  if (d.weapon) { const g = weaponMesh(d.weapon, new THREE.MeshBasicMaterial()); g.updateMatrixWorld(true); for (const bone of WEAPONS[d.weapon].pair ? [17, 18] : [17]) g.traverse(o => o.isMesh && put(o.geometry, bone, o.matrixWorld)); }
 
   // A simpler set of triangles over the same points, for computers that draw without a graphics chip
   const flatten = (k, size) => Float32Array.from(V.flatMap(q => (k === "x" ? [...q.n, ...q.c.map(Math.sqrt), q.s[3] / 4] : q.p).slice(0, size)));
@@ -82,7 +82,7 @@ export async function fighter(i) {
 export function details() {
   return DESIGNS.map(d => {
     const { torso, neck, arm, fore, thigh, shin, sw, hw, m, second } = d;
-    return { torso, neck, arm, fore, thigh, shin, sw, hw, m, second, fem: !!d.fem, lava: !!d.lava, weapon: !!d.weapon, face: !!d.face, cloth: d.cloth || [] };
+    return { torso, neck, arm, fore, thigh, shin, sw, hw, m, second, fem: !!d.fem, lava: !!d.lava, weapon: d.weapon ? { kind: d.weapon, ...WEAPONS[d.weapon] } : null, face: !!d.face, cloth: d.cloth || [] };
   });
 }
 

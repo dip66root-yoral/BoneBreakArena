@@ -13,13 +13,13 @@
 (function (root) {
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), OPEN = 15000, MOST = 28; // most sounds at the same time
   const LEVEL = {
-    slap: 3.6, slap2: 3.6, thump: 1.2, crunch: 3, wood: 3, whoosh: 0.12, huff: 0.18, breakguard: 1.1, land: 0.35,
+    slap: 3.6, slap2: 3.6, thump: 1.2, crunch: 3, wood: 3, whoosh: 0.12, huff: 0.75, grunt: 0.55, blade: 2.6, blunt: 2.4, breakguard: 1.1, land: 0.35,
     jinzoCall: 0.22, jinzoStrike: 0.6, morwenCall: 0.45, morwenStrike: 0.75, magnarrCall: 0.45, magnarrStrike: 1, nyxCall: 0.3, nyxStrike: 0.65, skadeCall: 0.25, skadeStrike: 0.6, motleyCall: 0.5, motleyStrike: 0.45,
     adisaCall: 0.75, adisaStrike: 0.35, brakkaCall: 0.7, brakkaStrike: 1.05, corvinCall: 0.45, corvinStrike: 0.5, suriCall: 0.35, suriStrike: 0.85, freeze: 0.55, thunder: 1, boom: 1, fireball: 0.75,
     tick: 0.14, click: 1, back: 0.9, gong: 0.55, drums: 0.6, fight: 0.7, versus: 0.8, confirm: 0.85, sting: 0.6, drop: 0.9, ko: 1.9, kocall: 1.1,
   };
   // How much of each sound is heard in the temple's echo. Light hits, blocks and swings stay dry and tight.
-  const ECHO = { thump: 0.05, crunch: 0.12, breakguard: 0.2, gong: 0.35, drums: 0.3, versus: 0.35, fight: 0.3, sting: 0.3, confirm: 0.2, drop: 0.5, ko: 0.35, kocall: 0.4, thunder: 0.35, boom: 0.3, fireball: 0.15, slap: 0, slap2: 0, wood: 0, whoosh: 0, huff: 0, land: 0, tick: 0, click: 0.05, back: 0.05 }, SPECIAL_ECHO = 0.2;
+  const ECHO = { thump: 0.05, crunch: 0.12, breakguard: 0.2, gong: 0.35, drums: 0.3, versus: 0.35, fight: 0.3, sting: 0.3, confirm: 0.2, drop: 0.5, ko: 0.35, kocall: 0.4, thunder: 0.35, boom: 0.3, fireball: 0.15, slap: 0, slap2: 0, wood: 0, whoosh: 0, huff: 0.04, grunt: 0.04, blade: 0, blunt: 0.03, land: 0, tick: 0, click: 0.05, back: 0.05 }, SPECIAL_ECHO = 0.2;
 
   // The background music: two recordings that run side by side, and how loud each is in the menus and under a fight.
   // tools/music.mjs makes them. `pad` is the bit before and after the part that repeats, `length` the part itself.
@@ -133,24 +133,28 @@
     // ----- Blows -----
 
     // stop: how long the game holds still on this blow. The breath is knocked out of them when it lets go.
-    hit({ damage = 40, heavy = false, launch = false, combo = 1, stop = 0, pan = 0, throat = 1 }) {
+    hit({ damage = 40, heavy = false, launch = false, combo = 1, stop = 0, pan = 0, throat = 1, arm = null }) {
       const power = clamp(damage / 160, 0.2, 1), climb = 2 ** (Math.min(combo - 1, 9) / 12); // one piano key higher for each hit in the combo
       const vary = combo > 1 ? 0.015 : 0.05, one = 1 + (Math.random() * 2 - 1) * vary, L = o => ({ pan, vary: 0, to: this.fight, ...o }); // one random pitch for the whole blow, smaller in a combo so the climb stays clear
+      if (arm) this.play(arm, L({ rate: (1.05 - 0.2 * power) * one * climb, volume: 0.55 + 0.6 * power })); // steel or stone, when a weapon did it
       if (heavy || launch) {
         const v = 0.62 + 0.38 * power;
         this.play("thump", L({ rate: one, volume: v })); // stays deep, however long the combo
         this.play("crunch", L({ rate: (1.06 - 0.14 * power) * one * climb, volume: v }));
         if (launch) this.play("whoosh", L({ rate: 0.8, delay: stop }));
         this.play("huff", L({ rate: throat, delay: stop + 0.03 }));
-      } else this.play(Math.random() < 0.5 ? "slap" : "slap2", L({ rate: (1.08 - 0.2 * power) * one * climb, volume: 0.6 + 0.9 * power }));
+      } else this.play(Math.random() < 0.5 ? "slap" : "slap2", L({ rate: (1.08 - 0.2 * power) * one * climb, volume: (0.6 + 0.9 * power) * (arm ? 0.55 : 1) }));
     }
     block({ heavy = false, pan = 0 }) {
       this.play("wood", { rate: heavy ? 0.8 : 1, volume: heavy ? 1.2 : 0.9, pan, to: this.fight });
       if (heavy) this.play("thump", { rate: 1.2, volume: 0.35, pan, to: this.fight });
     }
     // startup: how many 60ths of a second the attack takes to come out. Quick attacks sound higher.
-    swing({ startup = 6, heavy = false, pan = 0 }) { this.play("whoosh", { rate: clamp((7 / startup) ** 0.6, 0.55, 1.4), volume: heavy ? 1.5 : 1, pan, to: this.fight }); }
-    call(id, { pan = 0 }) { this.play(`${id}Call`, { pan, vary: 0.03, to: this.fight }); }
+    swing({ startup = 6, heavy = false, pan = 0, throat = 1 }) {
+      this.play("whoosh", { rate: clamp((7 / startup) ** 0.6, 0.55, 1.4), volume: heavy ? 1.5 : 1, pan, to: this.fight });
+      if (heavy) this.play("grunt", { rate: throat, vary: 0.07, delay: Math.max(0, startup - 6) / 60, pan, to: this.fight, gap: 0.25 });
+    }
+    call(id, { pan = 0 }) { this.play(`${id}Call`, { rate: 0.84, volume: 1.1, pan, vary: 0.03, to: this.fight }); }
     strike(id, { pan = 0 }) { this.play(`${id}Strike`, { pan, vary: 0.03, to: this.fight }); }
 
     // ----- The match -----

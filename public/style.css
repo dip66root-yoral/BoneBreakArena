@@ -137,6 +137,7 @@ button.mode:hover svg, button.mode:focus-visible svg { fill: #fff0d8; transform:
 .info.right::before { left: auto; right: 0; }
 .info h3 { font-size: 76px; }
 .info p { color: var(--c); font-weight: 700; margin-bottom: 9px; filter: brightness(1.3); }
+.info p em { display: block; font-style: normal; font-weight: 600; font-size: 18px; color: var(--bone, #ece2d0); }
 .info b, .info small { display: block; }
 .info b { margin-top: 11px; font-size: 21px; }
 .info small { font-size: 17px; line-height: 1.25; color: var(--ash); min-height: 43px; }

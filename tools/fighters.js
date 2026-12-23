@@ -224,7 +224,7 @@ export const DESIGNS = [
   },
   { // Shadow Alchemist: hooded sorceress in ritual robes
     torso: 53, neck: 17, arm: 27, fore: 27, thigh: 42, shin: 42, sw: 16.5, hw: 8, m: 0.92, fem: true, second: "#5fe39a",
-    skin: mat("#a3988c", "skin", 0.5), glow: "#5fe39a",
+    skin: mat("#a3988c", "skin", 0.5), glow: "#5fe39a", weapon: "scythe",
     face: { fem: true, iris: "#3f9468", lips: "#33403a", ink: "#14241d", paint: "float w=1.-smoothstep(.0,1.,(-p.y-.9)/6.2); if(p.x>4.) ink=max(line(az-3.2,.12+.5*w)*step(p.y,-.7)*step(-7.2,p.y),line(p.z,.36)*max(smoothstep(4.4,4.9,p.y),smoothstep(-8.,-8.4,p.y)));" },
     body(c, o, r) {
       const robe = mat("#17342a"), inner = mat("#0d1714");
@@ -257,7 +257,7 @@ export const DESIGNS = [
   },
   { // Lava Golem: a mountain with a pulse
     torso: 64, neck: 14, arm: 38, fore: 40, thigh: 39, shin: 37, sw: 32, hw: 14, m: 1.72, lava: true, second: "#ff5a12", handSize: 2.7,
-    skin: mat("#4b3f3a", "lava", 0.92), glow: "#ff8a35",
+    skin: mat("#4b3f3a", "lava", 0.92), glow: "#ff8a35", weapon: "maul",
     body(c, o, r) {
       const rock = mat("#3a312e", "lava", 0.95), s = c.layer(rock, 1, true);
       const y = o.torso * 0.88;
@@ -285,7 +285,7 @@ export const DESIGNS = [
   },
   { // Void Acrobat: fox-masked, wrapped for climbing
     torso: 47, neck: 17, arm: 25, fore: 25, thigh: 43, shin: 43, sw: 15.5, hw: 7.6, m: 0.94, fem: true, second: "#b98cff",
-    skin: mat("#c79a7c", "skin", 0.5), glow: "#b98cff",
+    skin: mat("#c79a7c", "skin", 0.5), glow: "#b98cff", weapon: "crescents",
     face: { fem: true, eyes: false, lips: "#96504a", ink: "#8e1c18", inkOn: 9, paint: "ink=max(max(line(p.z,.7)*step(3.5,p.y),line(p.y-4.4-az*.35,.5)*step(1.8,az)*step(az,5.6)*step(p.y,9.)),max(line(az-5.8-(p.y-11.)*.15,1.)*step(11.,p.y)*step(1.,p.x),max(max(line(p.y+1.6,.24),line(p.y+.3,.2))*step(3.,az),smoothstep(14.4,14.8,p.x))));" },
     body(c, o, r) {
       const suit = mat("#2b2140", "leather", 0.55), wrap = mat("#a79a87");
@@ -351,7 +351,7 @@ export const DESIGNS = [
   },
   { // Gallows Jester: a hangman's fool in mustard and teal
     torso: 51, neck: 17, arm: 28, fore: 28, thigh: 43, shin: 43, sw: 17, hw: 7.4, m: 0.86, second: "#b98a26",
-    skin: mat("#d8d0c2", "skin", 0.6), glow: "#ffc94a",
+    skin: mat("#d8d0c2", "skin", 0.6), glow: "#ffc94a", weapon: "marotte",
     face: { iris: "#a8802c", lips: "#7d1a1d", grin: 0.75, nose: 1.35, jaw: 0.86, brows: mat("#171013", "fur", 0.95), ink: "#1b1316", paint: "if(p.x>3.) ink=1.-smoothstep(.94,1.02,abs(az-3.3)/1.45+abs(p.y-.4)/5.4); blush=smoothstep(10.9,11.6,p.x)*step(p.y,-1.)*step(-4.4,p.y);" },
     body(c, o, r) {
       const suit = mat("#14504f", "motley", 0.75), must = mat("#a87a20");
@@ -381,7 +381,7 @@ export const DESIGNS = [
   },
   { // Storm Drummer: bare-chested, gold collar, living tattoos
     torso: 54, neck: 17, arm: 29, fore: 28, thigh: 43, shin: 42, sw: 21.5, hw: 8.6, m: 1.24, second: "#8fd0ff",
-    skin: mat("#5a3826", "skin", 0.42), glow: "#a9c8ff",
+    skin: mat("#5a3826", "skin", 0.42), glow: "#a9c8ff", weapon: "beaters",
     face: { iris: "#5d7f9e", lips: "#5e332a", nose: 1.3, jaw: 1.08, ink: "#8fc4ff", inkGlow: 0.6, paint: "if(p.x>2.) ink=max(line(p.z,.32)*step(4.8,p.y),line(p.y+2.+az*.3,.26)*step(4.6,az));" },
     paint(x, y, z, m, o, r) {
       if (m !== this.skin) return m;
@@ -412,7 +412,7 @@ export const DESIGNS = [
   },
   { // Iron Ox: horned wrestler, all belly and plate
     torso: 60, neck: 14, arm: 33, fore: 32, thigh: 41, shin: 39, sw: 26, hw: 11.5, m: 1.52, belly: 7, second: "#d2542a", handSize: 1.45,
-    skin: mat("#8f5f48", "skin", 0.5), glow: "#ff7a50", face: { iris: "#8a4a24", jaw: 1.3, nose: 1.4, stubble: 0.7 },
+    skin: mat("#8f5f48", "skin", 0.5), glow: "#ff7a50", weapon: "axe", face: { iris: "#8a4a24", jaw: 1.3, nose: 1.4, stubble: 0.7 },
     body(c, o, r) {
       const rust = mat("#6b3a28", "metal", 0.62, 0.8);
       kit.pants(c, o, r, mat("#3b2c22", "leather", 0.8), 3, 1.7); kit.boots(c, o, r, dark, iron, 1.35);
@@ -480,7 +480,7 @@ export const DESIGNS = [
   },
   { // Flame Dancer: silk, gold and burning hands
     torso: 50, neck: 17, arm: 26, fore: 26, thigh: 44, shin: 43, sw: 16, hw: 8, m: 1, fem: true, second: "#ffb03a",
-    skin: mat("#8a5638", "skin", 0.45), glow: "#ffa23a",
+    skin: mat("#8a5638", "skin", 0.45), glow: "#ffa23a", weapon: "glaive",
     face: { fem: true, iris: "#a5682a", lips: "#8a2f26", ink: "#1a0d0a", dot: "#ff9a2a", paint: "float wing=max(0.,az-4.2); if(p.x>3.) ink=line(p.y-.75-wing*.42,max(.05,.95-wing*.34))*smoothstep(1.3,1.7,az)*smoothstep(7.4,6.8,az)*.92; blush=step(8.,p.x)*(1.-smoothstep(.5,.62,length(p.yz-vec2(5.6,0.))));" },
     body(c, o, r) {
       const red = mat("#8c2413", "cloth", 0.6), deep = mat("#4d140f", "cloth", 0.7);
@@ -633,20 +633,73 @@ export function solve(pose, o, out) {
 
 // ===== One fighter on stage ==========================================================
 
-export function weaponMesh(kind, material, glow) {
-  const g = new THREE.Group(), put = (geo, m, y = 0, r) => { const k = new THREE.Mesh(dress(geo, m), material); k.position.y = y; if (r) k.rotation.set(...r); k.castShadow = true; g.add(k); return k; };
+/*
+ * The weapons. Each is built standing up: the fist closes around it at 0, it points along +y, and +x is the side that cuts.
+ * WEAPONS says how the game may handle them:
+ *   long   from the fist to the tip            hold   a heavy one: where along the shaft the other hand may take hold
+ *   pair   one in each hand                    carry  no angle of its own in a pose: it follows the forearm, as a carried weight does
+ */
+export const WEAPONS = {
+  katana: { long: 92 }, ice: { long: 82 }, cane: { long: 88 },
+  scythe: { long: 88, carry: true, hold: [-34, 32] }, maul: { long: 80, carry: true, hold: [-24, 34] }, axe: { long: 82, carry: true, hold: [-26, 30] }, glaive: { long: 96, carry: true, hold: [-36, 34], butt: 54 },
+  crescents: { long: 58, carry: true, pair: true }, beaters: { long: 52, carry: true, pair: true }, marotte: { long: 68, carry: true },
+};
+export function weaponMesh(kind, material) {
+  const g = new THREE.Group(), put = (geo, m, y = 0, r, x = 0, z = 0) => { const k = new THREE.Mesh(dress(geo, m), material); k.position.set(x, y, z); if (r) k.rotation.set(...r); k.castShadow = true; g.add(k); return k; };
+  const rod = (r0, r1, from, to, m, seg = 10) => put(new THREE.CylinderGeometry(r1, r0, to - from, seg, 4), m, (from + to) / 2), ring = (r, y, m, thick = 1.1) => put(new THREE.TorusGeometry(r, thick, 8, 18), m, y, [Math.PI / 2, 0, 0]);
+  const sheet = (draw, m, { depth = 0.8, bevel = 1.1, y = 0, flip = false } = {}) => { const s = new THREE.Shape(); draw(s); const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: 16 }); geo.translate(0, 0, -depth / 2); if (flip) geo.rotateY(Math.PI); return put(geo, m, y); };
+  const bright = mat("#e4e9ee", "metal", 0.2, 0.7), wood = mat("#3a2318", "leather", 0.45), grip = mat("#24100f", "cloth");
   if (kind === "cane") {
     put(new THREE.CylinderGeometry(1.1, 0.25, 84, 8), mat("#2a1a14", "leather", 0.35), 34); put(new THREE.CylinderGeometry(1.25, 1.25, 5, 8), gold, 4);
     put(new THREE.CylinderGeometry(0.15, 0.7, 14, 6), steel, 83); put(new THREE.SphereGeometry(3.2, 14, 12), gold, -10);
-    return g;
+  } else if (kind === "scythe") { // Morwen: a reaper's blade on a crooked black shaft
+    const dead = mat("#14201a", "leather", 0.5), curse = mat("#5fe39a", "glow", 0.4, 0, 1.2);
+    rod(1.5, 1.7, -46, 78, dead); for (const y of [-44, -20, 40]) ring(1.9, y, gold, 0.8);
+    put(new THREE.SphereGeometry(3, 12, 10), gold, -48); put(new THREE.OctahedronGeometry(4.2), curse, 79);
+    sheet(s => { s.moveTo(-7, 82); s.quadraticCurveTo(38, 96, 64, 44); s.quadraticCurveTo(34, 76, 2, 68); s.lineTo(-4, 72); }, mat("#aeb9b2", "metal", 0.26, 0.85), { bevel: 1.2 });
+    sheet(s => { s.moveTo(4, 77.5); s.quadraticCurveTo(36, 85, 56, 55); s.quadraticCurveTo(35, 81, 4, 75.6); }, curse, { depth: 3.4, bevel: 0.2 });
+    put(new THREE.ConeGeometry(2.4, 15, 8), steel, 77, [0, 0, Math.PI / 2], -12);
+  } else if (kind === "maul") { // Magnarr: a boulder still hot from the mountain
+    const rock = new THREE.BoxGeometry(44, 28, 28, 7, 5, 5), q = rock.attributes.position, v = new THREE.Vector3(), lava = mat("#3a2a24", "lava", 0.9, 0, 1);
+    for (let i = 0; i < q.count; i++) { v.fromBufferAttribute(q, i); const n = noise3(v.x * 0.11 + 3, v.y * 0.13, v.z * 0.13), r = 1 - 0.1 * Math.max(0, hyp(v.x / 22, v.y / 14, v.z / 14) - 1.05) * 3; v.multiplyScalar(r + n * 0.12); q.setXYZ(i, v.x, v.y, v.z); }
+    rock.computeVertexNormals(); rod(2.6, 3, -34, 70, mat("#241a18", "leather", 0.7)); put(rock, lava, 68);
+    for (const x of [-11, 11]) put(new THREE.BoxGeometry(5, 32, 32), iron, 68, null, x); for (const y of [-32, -6, 48]) ring(3.4, y, iron, 1.2);
+  } else if (kind === "axe") { // Brakka: two moons of iron on a shaft as thick as a wrist
+    rod(2.2, 2.4, -36, 78, wood); for (const y of [-34, 40]) ring(3, y, iron, 1.3);
+    for (const flip of [false, true]) sheet(s => { s.moveTo(1, 48); s.lineTo(12, 46); s.quadraticCurveTo(20, 42, 26, 28); s.quadraticCurveTo(46, 54, 26, 82); s.quadraticCurveTo(20, 68, 12, 64); s.lineTo(1, 62); }, mat("#b9bfc7", "metal", 0.34, 0.6), { depth: 1.4, bevel: 1.5, flip });
+    for (const flip of [false, true]) sheet(s => { s.moveTo(27, 30); s.quadraticCurveTo(46.5, 54, 27, 80); s.quadraticCurveTo(37, 54, 27, 30); }, bright, { depth: 3.6, bevel: 0.5, flip });
+    put(new THREE.CylinderGeometry(4.4, 4.4, 20, 12), iron, 55); put(new THREE.ConeGeometry(3.4, 14, 8), steel, 82); rod(2.7, 2.7, -14, 14, dark);
+  } else if (kind === "glaive") { // Suri: burns at both ends (the flames are drawn by the game)
+    rod(1.5, 1.5, -48, 60, mat("#7a1a14", "metal", 0.4, 0.4)); for (const y of [-40, -16, 18, 44]) ring(1.9, y, gold, 0.8);
+    put(new THREE.CylinderGeometry(3.4, 2, 7, 12), gold, 60); put(new THREE.ConeGeometry(3.6, 13, 8), gold, -53, [Math.PI, 0, 0]);
+    sheet(s => { s.moveTo(-3, 62); s.quadraticCurveTo(-5, 82, 8, 100); s.quadraticCurveTo(17, 84, 10, 73); s.lineTo(14, 68); s.lineTo(4, 62); }, mat("#f0c890", "metal", 0.22, 0.85), { bevel: 1 });
+    sheet(s => { s.moveTo(0, 66); s.quadraticCurveTo(-1, 82, 7, 93); s.quadraticCurveTo(3, 80, 2, 66); }, mat("#ff8a2a", "glow", 0.4, 0, 1.3), { depth: 2.6, bevel: 0.2 });
+  } else if (kind === "crescents") { // Nyx, one in each hand: a claw of the moon with a bow over the knuckles
+    const night = mat("#c9bdf0", "metal", 0.2, 0.75), hot = mat("#a35cff", "glow", 0.4, 0, 1.2);
+    rod(1.5, 1.5, -10, 11, grip); ring(2.1, 10, gold, 0.8); put(new THREE.SphereGeometry(2.2, 10, 8), gold, -11);
+    sheet(s => { s.moveTo(-3, 11); s.quadraticCurveTo(26, 26, 5, 62); s.quadraticCurveTo(12, 32, -4, 20); }, night, { bevel: 1 });
+    sheet(s => { s.moveTo(4, 17.5); s.quadraticCurveTo(19, 30, 8, 52); s.quadraticCurveTo(15, 30, 4, 19.5); }, hot, { depth: 2.4, bevel: 0.2 });
+    put(new THREE.TorusGeometry(10.5, 1.1, 8, 20, Math.PI), night, 0, [0, 0, -Math.PI / 2], 0.5);
+  } else if (kind === "beaters") { // Adisa, one in each hand: war drum beaters shod with iron
+    rod(1.5, 2, -13, 34, wood); ring(2.4, -11, gold, 0.9); ring(2.6, 12, gold, 0.9); rod(2.1, 2.1, -6, 6, dark);
+    put(new THREE.SphereGeometry(8.6, 18, 14), iron, 43); ring(8.7, 43, gold, 1.2); put(new THREE.TorusGeometry(8.4, 0.8, 8, 20), mat("#a9c8ff", "glow", 0.4, 0, 1.2), 43); put(new THREE.SphereGeometry(2.6, 10, 8), gold, 52);
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; put(new THREE.ConeGeometry(1.7, 4.4, 6), steel, 43 + 4.6, [Math.cos(a) * 1.1, 0, -Math.sin(a) * 1.1], Math.sin(a) * 7.4, Math.cos(a) * 7.4); }
+  } else if (kind === "marotte") { // Motley: a fool's scepter with a little iron-toothed twin of himself on top
+    const red = mat("#a8261d", "leather", 0.5), green = mat("#4f7a2a", "leather", 0.5);
+    for (let i = 0; i < 8; i++) rod(1.9, 1.9, -18 + i * 8, -10 + i * 8, i % 2 ? mat("#e6d3a0", "leather", 0.5) : red); ring(3, -18, gold, 1.2); put(new THREE.SphereGeometry(3, 12, 10), gold, -21);
+    put(new THREE.CylinderGeometry(8, 3, 6, 12), gold, 47); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; put(new THREE.ConeGeometry(1.6, 7, 6), steel, 47, [Math.cos(a) * 1.57, 0, -Math.sin(a) * 1.57], Math.sin(a) * 9, Math.cos(a) * 9); }
+    put(new THREE.SphereGeometry(9, 18, 14), mat("#efe6d2", "bone", 0.4), 57); for (const z of [-3.2, 3.2]) put(new THREE.SphereGeometry(1.9, 10, 8), mat("#ff4a26", "glow", 0.4, 0, 1.2), 59, null, 7.6, z);
+    put(new THREE.TorusGeometry(4.2, 0.8, 6, 14, Math.PI), mat("#1b1718", "leather"), 56, [Math.PI, Math.PI / 2, 0], 7.6);
+    for (const [pts, m] of [[[[0, 62, 0], [14, 72, 0], [20, 62, 0]], red], [[[0, 62, 3], [-6, 74, 12], [-8, 64, 19]], green], [[[0, 62, -3], [-6, 74, -12], [-8, 64, -19]], green]]) { put(horn(pts, 5.2, m, 16), m); put(new THREE.SphereGeometry(2.6, 10, 8), gold, pts[2][1] - 2, null, pts[2][0], pts[2][2]); }
+  } else {
+    const ice = kind === "ice", s = new THREE.Shape(), L = ice ? 74 : 84, w = ice ? 5 : 1.7;
+    s.moveTo(-w * 0.8, 0);
+    if (ice) { s.lineTo(-5, 18); s.lineTo(-3, 26); s.lineTo(-7, 44); s.lineTo(1, L); s.lineTo(5, 50); s.lineTo(3.4, 34); s.lineTo(6.4, 22); s.lineTo(w * 0.6, 0); }
+    else { s.quadraticCurveTo(-w * 2.4, L * 0.5, 1.5, L); s.lineTo(2.5, L - 5); s.quadraticCurveTo(-w * 0.6, L * 0.5, w * 0.7, 0); }
+    put(new THREE.ExtrudeGeometry(s, { depth: ice ? 1.6 : 0.5, bevelEnabled: true, bevelSize: ice ? 1.2 : 0.7, bevelThickness: ice ? 1.6 : 0.5, bevelSegments: 1, curveSegments: 18 }), ice ? mat("#b4e2f5", "ice", 0.08, 0.1, 0.35) : bright, 9).position.z = -0.4;
+    put(new THREE.CylinderGeometry(1.5, 1.6, ice ? 40 : 21, 10), ice ? mat("#5a4636", "leather") : grip, ice ? -11 : -3);
+    if (!ice) put(new THREE.CylinderGeometry(4.6, 4.6, 1.1, 18), gold, 8);
   }
-  const ice = kind === "ice", s = new THREE.Shape(), L = ice ? 74 : 84, w = ice ? 5 : 1.7;
-  s.moveTo(-w * 0.8, 0);
-  if (ice) { s.lineTo(-5, 18); s.lineTo(-3, 26); s.lineTo(-7, 44); s.lineTo(1, L); s.lineTo(5, 50); s.lineTo(3.4, 34); s.lineTo(6.4, 22); s.lineTo(w * 0.6, 0); }
-  else { s.quadraticCurveTo(-w * 2.4, L * 0.5, 1.5, L); s.lineTo(2.5, L - 5); s.quadraticCurveTo(-w * 0.6, L * 0.5, w * 0.7, 0); }
-  put(new THREE.ExtrudeGeometry(s, { depth: ice ? 1.6 : 0.5, bevelEnabled: true, bevelSize: ice ? 1.2 : 0.7, bevelThickness: ice ? 1.6 : 0.5, bevelSegments: 1, curveSegments: 18 }), ice ? mat("#b4e2f5", "ice", 0.08, 0.1, 0.35) : mat("#e4e9ee", "metal", 0.2, 0.7), 9).position.z = -0.4;
-  put(new THREE.CylinderGeometry(1.5, 1.6, ice ? 40 : 21, 10), ice ? mat("#5a4636", "leather") : mat("#24100f", "cloth"), ice ? -11 : -3);
-  if (!ice) put(new THREE.CylinderGeometry(4.6, 4.6, 1.1, 18), gold, 8);
   return g;
 }
 

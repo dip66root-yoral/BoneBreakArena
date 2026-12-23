@@ -30,18 +30,18 @@ To feel what a slow connection is like, add `?lag=100` to the address. It delays
 
 ## The fighters
 
-| Fighter | Special |
-|---|---|
-| Jinzo, Cyber-Ronin | Katana Slash Dash: cuts straight through the opponent |
-| Morwen, Shadow Alchemist | Umbral Orb: dark projectile that crosses the arena |
-| Magnarr, Lava Golem | Magma Slam: shockwave both ways, jump it |
-| Nyx, Void Acrobat | Blink Strike: vanishes, then strikes from behind |
-| Skade, Frost Huntress | Winter's Breath: slow frost that freezes them solid |
-| Motley, Gallows Jester | Last Laugh: lobs a powder bomb |
-| Adisa, Storm Drummer | Thunder Call: lightning falls where they stand |
-| Brakka, Iron Ox | Stampede: armored charge |
-| Dr. Corvin, Plague Doctor | Black Miasma: poison cloud that blocks the way |
-| Suri, Flame Dancer | Rising Pyre: spinning column of fire |
+| Fighter | Weapon | Special |
+|---|---|---|
+| Jinzo, Cyber-Ronin | Katana | Katana Slash Dash: cuts straight through the opponent |
+| Morwen, Shadow Alchemist | Reaper's scythe | Umbral Orb: dark projectile that crosses the arena |
+| Magnarr, Lava Golem | Magma hammer | Magma Slam: shockwave both ways, jump it |
+| Nyx, Void Acrobat | Twin moon blades | Blink Strike: vanishes, then strikes from behind |
+| Skade, Frost Huntress | Ice blade | Winter's Breath: slow frost that freezes them solid |
+| Motley, Gallows Jester | Jester's mace | Last Laugh: lobs a powder bomb |
+| Adisa, Storm Drummer | Storm beaters | Thunder Call: lightning falls where they stand |
+| Brakka, Iron Ox | Double axe | Stampede: armored charge |
+| Dr. Corvin, Plague Doctor | Needle cane | Black Miasma: poison cloud that blocks the way |
+| Suri, Flame Dancer | Burning staff | Rising Pyre: spinning column of fire |
 
 ## Controls
 
@@ -55,7 +55,7 @@ To feel what a slow connection is like, add `?lag=100` to the address. It delays
 | Throw fire | R | I or numpad 0 |
 | Special (half the meter) | H | ; or numpad 3 |
 
-Alone or online, either set works. Gamepads work too (the triggers throw fire). Esc, Start on a gamepad or the button under the clock pauses, M mutes, B shows the hitboxes.
+Alone or online, either set works. Gamepads work too (the triggers throw fire). Esc, Start on a gamepad or the button under the clock pauses and M mutes. While working on the game, add `?debug` to the address and B shows the hit areas.
 
 Online, a pause stops the fight for both players. Each has two pauses in a match, and a pause ends by itself after 30 seconds.
 

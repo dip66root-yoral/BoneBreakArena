@@ -23,7 +23,7 @@ const CLIPS = {
   // ----- Habits while waiting (90 frames). The feet stay where they are. -----
   habit0: [[0, {}], [22, { yaw: 30, n: [60, 70], w: 200, head: 6 }], [40, { yaw: 24, n: [70, 84], w: 420, head: 4 }], [56, { yaw: 40, n: [24, 40], w: 400, f: [70, 130], head: -6 }], [72, { w: 470 }], [90, { w: 488 }]],
   habit1: [[0, {}], [20, { lean: -6, head: -10, n: [70, 130], f: [96, 150], out: 40 }], [40, { lean: 4, head: 8, n: [96, 140], f: [60, 110], out: 52 }], [60, { lean: -4, head: -6, n: [56, 110], f: [100, 150], out: 40 }], [90, {}]],
-  habit2: [[0, {}], [16, { yaw: 20, n: [74, 60], f: [70, 56], out: 60 }], [24, { yaw: 16, lean: 26, n: [70, 96], f: [70, 96], out: 4 }], [38, { yaw: 20, n: [74, 60], f: [70, 56], out: 60 }], [46, { yaw: 16, lean: 28, n: [70, 96], f: [70, 96], out: 4 }], [62, { lean: 4, head: -26, n: [20, 60], f: [30, 70], out: 50 }], [90, {}]],
+  habit2: [[0, {}], [20, { yaw: 26, n: [44, 146], f: [16, 50], w: 214 }], [44, { yaw: 26, head: -14, n: [44, 146], f: [16, 50], w: 214 }], [56, { yaw: 30, head: 10, n: [40, 140], f: [10, 40], w: 208 }], [72, { yaw: 24, n: [48, 100], w: 170, hold: 1 }], [90, {}]], // rests the hammer on his shoulder
   habit3: [[0, {}], [14, { head: 18, n: [10, 60], f: [20, 70] }], [26, { head: -26, n: [8, 50], f: [18, 60] }], [40, { yaw: 60, f: [86, 96], n: [20, 120] }], [48, { yaw: 60, f: [86, 156], n: [20, 120] }], [56, { yaw: 60, f: [86, 96], n: [20, 120] }], [64, { yaw: 60, f: [86, 156], n: [20, 120] }], [90, {}]],
   habit4: [[0, {}], [24, { lean: 0, head: 6, yaw: 50, n: [20, 118], f: [20, 40], w: 214 }], [58, { lean: -2, head: -14, yaw: 54, n: [22, 122], f: [16, 34], w: 218 }], [74, { n: [60, 80], w: 120 }], [90, {}]],
   habit5: [[0, {}], [16, { lean: -10, head: 24, yaw: 60, n: [30, 116], f: [30, 116], out: 62 }], [26, { lean: 6, head: -10, yaw: 60, n: [24, 90], f: [24, 90], out: 40 }], [36, { lean: -8, head: -24, yaw: 60, n: [30, 120], f: [30, 120], out: 62 }], [52, { lean: 34, head: -10, yaw: 10, n: [70, 50], f: [-50, -20] }], [70, { lean: -6, head: 10 }], [90, {}]],
@@ -54,13 +54,13 @@ function clipAt(char, name, t, guard, d) {
     let last = null;
     clipCache.set(id, CLIPS[name].map(([at, o, up = 0]) => {
       const p = poseFrom(o, guard, d); // turns and weapons that are not mentioned stay the way they were, instead of unwinding
-      if (last) { if (o.turn === undefined) p[11] = nearest(0, last[11]); if (o.w === undefined) p[10] = nearest(guard[10], last[10]); if (o.spin === undefined) p.spin = nearest(0, last.spin); }
+      if (last) { if (o.turn === undefined) p[11] = nearest(0, last[11]); if (o.w === undefined) p[10] = nearest(p[10], last[10]); if (o.spin === undefined) p.spin = nearest(0, last.spin); }
       p.hop = up; last = p; return { at, p };
     }));
   }
   const keys = clipCache.get(id); let i = keys.findIndex(k => k.at > t); if (i < 0) i = keys.length - 1; i = Math.max(1, i);
   const a = keys[i - 1], b = keys[i], q = smooth(unit((t - a.at) / (b.at - a.at))), out = a.p.map((v, k) => v + (b.p[k] - v) * q);
-  out.spin = a.p.spin + (b.p.spin - a.p.spin) * q; out.hop = a.p.hop + (b.p.hop - a.p.hop) * q;
+  out.spin = a.p.spin + (b.p.spin - a.p.spin) * q; out.hop = a.p.hop + (b.p.hop - a.p.hop) * q; out.hold = a.p.hold + (b.p.hold - a.p.hold) * q;
   return out;
 }
 const nearest = (angle, to) => angle + Math.round((to - angle) / 360) * 360; // the same direction, in the whole turn closest to `to`
@@ -80,8 +80,8 @@ const HURT = {
   reel: { lean: -40, head: -30, yaw: 90, n: [70, 40], f: [110, 80], out: 60, N: -0.66, F: [0.42, 0.14], h: 0.8 },
   spun: { lean: 10, head: 20, yaw: 0, n: [60, 40], f: [50, 30], out: 66, N: -0.4, F: 0.36, h: 0.82 },                  // knocked right round
 };
-const LANDS = { belly: "bodyhook knee kneeup side snap thrust farthrust shoulder palms halfmoon bodyslam", chin: "uppercut uplift palmrise flash highsnap riser risekick toss",
-  turned: "hook cross slap claw round high crescent heelhook chop club backfist reverse elbow", legs: "sweep lowspin lowkick lowcut lowblow stomp" };
+const LANDS = { belly: "cleave buttend twinfall bodyhook knee kneeup side snap thrust farthrust shoulder palms halfmoon bodyslam", chin: "uppercut uplift palmrise flash highsnap riser risekick toss",
+  turned: "hookpull twirl scissor hook cross slap claw round high crescent heelhook chop club backfist reverse elbow", legs: "sweep lowspin lowkick lowcut lowblow stomp" };
 const LANDED = Object.fromEntries(Object.entries(LANDS).flatMap(([k, names]) => names.split(" ").map(n => [n, k])));
 // How a blow is taken: from what struck, how hard, and a little variety
 function reaction(tech, move, heavy, seq) {

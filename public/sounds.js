@@ -85,7 +85,12 @@
     crunch: () => layer([crunch(0.17, 22, 1100), 0, 2.2], [puff(0.12, [[0, 1700], [1, 350]], { q: 0.7 }), 0, 2.4], [bass(0.13, 230, 95, { fall: 9 }), 0, 0.8]),
     wood: () => knock(0.095, 175, 560),
     whoosh: () => air(0.24, [[0, 380], [0.45, 1250], [1, 420]], pass, { q: 0.75 }),
-    huff: () => air(0.3, [[0, 420], [0.3, 560], [1, 260]], [[0, 0], [0.15, 1], [1, 0]], { q: 1.3 }),
+    // The fighters' own voices: breath from deep in the chest, with a low falling note under it. Each has their own depth (THROAT in game.js).
+    huff: () => layer([air(0.4, [[0, 330], [0.25, 430], [1, 190]], [[0, 0], [0.12, 1], [1, 0]], { q: 1.7 }), 0, 1.6], [bass(0.3, 165, 92, { fall: 4, warm: 0.7, fade: 1.5 }), 0, 0.8]),   // the wind knocked out of them
+    grunt: () => layer([air(0.24, [[0, 300], [0.3, 470], [1, 230]], [[0, 0], [0.2, 1], [1, 0]], { q: 1.8 }), 0, 1.5], [bass(0.2, 135, 88, { fall: 3, warm: 0.7, fade: 1.3 }), 0.01, 0.8]), // behind a heavy blow
+    // Iron and stone landing: dull and heavy, no ringing
+    blade: () => layer([puff(0.1, [[0, 3400], [0.4, 1900], [1, 800]], { q: 0.7, fade: 5 }), 0, 3.4], [swish(0.12, 2300), 0, 0.8], [bass(0.09, 190, 100, { fall: 9 }), 0, 0.7]),
+    blunt: () => layer([knock(0.14, 118, 430), 0, 1.3], [puff(0.1, [[0, 1300], [1, 420]], { q: 0.7, fade: 5 }), 0, 2.6], [crunch(0.12, 8, 620), 0.005, 0.8]),
     breakguard: () => layer([knock(0.16, 140, 620), 0, 1.1], [crunch(0.4, 26, 780), 0.01, 1.2], [bass(0.45, 95, 38, { fall: 5 }), 0, 1]),
     land: () => layer([bass(0.14, 110, 55), 0, 1], [puff(0.1, 420), 0, 0.6]),
 

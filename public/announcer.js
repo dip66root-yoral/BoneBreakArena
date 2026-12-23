@@ -79,7 +79,7 @@ const VOICE_FILES = [
       const { synth } = this; if (!synth || !root.SpeechSynthesisUtterance) return;
       const line = new SpeechSynthesisUtterance(text.replace("Dr.", "Doctor").replace(/K\.O\./g, "K O").replace(/Round (\d)/, (_, n) => `Round ${["", "One", "Two", "Three", "Four", "Five"][n] || n}`));
       if (this.voice) { line.voice = this.voice; line.lang = this.voice.lang; } else line.lang = "en-US";
-      line.pitch = dramatic ? 0.55 : 0.7; line.rate = dramatic ? 0.85 : 0.9; line.volume = 1;
+      line.pitch = dramatic ? 0.3 : 0.45; line.rate = dramatic ? 0.8 : 0.88; line.volume = 1;
       const turn = this.turn;
       line.onstart = () => { if (turn === this.turn) this.quieten(1.4); };
       this.line = line; // kept, or some browsers throw it away half way through
