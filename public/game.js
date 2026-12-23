@@ -727,7 +727,7 @@ function drawShots(s, clock) {
     if (p.kind === "flame") {
       const R = CHARS[p.char].fire.size * 1.3, tone = fireColor(p.char), back = -p.dir * Math.PI / 2, grow = Math.min(1, p.t / 7), beat = 1 + 0.08 * Math.sin(clock * 0.9);
       ctx.globalCompositeOperation = "lighter";
-      if (p.char === 10) { // Torvald throws lightning, not fire: a knot of it, tearing at the air and the floor
+      if (p.char === 10) { // Thor throws lightning, not fire: a knot of it, tearing at the air and the floor
         glow(p.x, 0, R * 5, tone, 0.45, 0.16); glow(p.x, p.y, R * 3.4, tone, 0.7);
         for (let i = 0; i < 5; i++) { const a = clock * 0.9 + i * TAU / 5, r = R * rand(1.1, 1.9); zigzag(p.x, p.y, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, tone, 2.2, 0.3); }
         for (let i = 0; i < 2; i++) zigzag(p.x - p.dir * rand(90, 170) * grow, p.y + rand(-R, R), p.x, p.y, tone, 2.6, 0.22);

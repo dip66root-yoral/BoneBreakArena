@@ -509,7 +509,7 @@ export const DESIGNS = [
       { at: "chest", x: -7, y: 18, z: -10, n: 11, step: 7, wide: 5, color: mat("#c9641c", "cloth", 0.6), float: 0.8 },
     ],
   },
-  { // Thunder God: bare arms, a wolf's pelt and a braided copper beard
+  { // God of Thunder: bare arms, a wolf's pelt and a braided copper beard
     torso: 57, neck: 14, arm: 31, fore: 30, thigh: 44, shin: 43, sw: 23.5, hw: 10, m: 1.4, second: "#6fd0ff",
     skin: mat("#a9775a", "skin", 0.48), glow: "#8fdcff", weapon: "stormaxe",
     face: { iris: "#7fd8ff", brows: mat("#6b2f16", "fur", 0.95), jaw: 1.15, nose: 1.25, ink: "#7fd6ff", inkGlow: 0.7, paint: "if(p.x>2.) ink=max(line(p.z-3.4-(p.y)*.12,.3)*step(-4.,p.y)*step(p.y,-.8),line(p.z-3.4-(p.y)*.12,.3)*step(4.6,p.y)*step(p.y,8.4));" },
@@ -773,7 +773,7 @@ export function weaponMesh(kind, material) {
     put(new THREE.SphereGeometry(9, 18, 14), mat("#efe6d2", "bone", 0.4), 57); for (const z of [-3.2, 3.2]) put(new THREE.SphereGeometry(1.9, 10, 8), mat("#ff4a26", "glow", 0.4, 0, 1.2), 59, null, 7.6, z);
     put(new THREE.TorusGeometry(4.2, 0.8, 6, 14, Math.PI), mat("#1b1718", "leather"), 56, [Math.PI, Math.PI / 2, 0], 7.6);
     for (const [pts, m] of [[[[0, 62, 0], [14, 72, 0], [20, 62, 0]], red], [[[0, 62, 3], [-6, 74, 12], [-8, 64, 19]], green], [[[0, 62, -3], [-6, 74, -12], [-8, 64, -19]], green]]) { put(horn(pts, 5.2, m, 16), m); put(new THREE.SphereGeometry(2.6, 10, 8), gold, pts[2][1] - 2, null, pts[2][0], pts[2][2]); }
-  } else if (kind === "stormaxe") { // Torvald: one great bearded blade of blue steel, split by a vein of lightning
+  } else if (kind === "stormaxe") { // Thor: one great bearded blade of blue steel, split by a vein of lightning
     const steelB = mat("#7288a6", "metal", 0.3, 0.7), edge = mat("#dbe8f4", "metal", 0.18, 0.75), volt = mat("#8fe0ff", "glow", 0.35, 0, 1.5), ash = mat("#4b3524", "leather", 0.55);
     rod(2, 2.2, -38, 84, ash); for (const y of [-36, -12, 12, 36]) ring(2.7, y, gold, 1); rod(2.6, 2.6, -11, 11, dark); put(new THREE.OctahedronGeometry(4), volt, -41);
     sheet(s => { s.moveTo(1, 74); s.lineTo(14, 78); s.quadraticCurveTo(24, 86, 33, 96); s.quadraticCurveTo(48, 66, 34, 26); s.quadraticCurveTo(28, 40, 20, 46); s.quadraticCurveTo(12, 51, 1, 52); }, steelB, { depth: 2.2, bevel: 1.5 });

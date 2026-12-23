@@ -54,7 +54,7 @@
   const FIRE = {
     jinzo: { speed: 14 }, morwen: { speed: 13, dmg: 1.1, cool: 125 }, magnarr: { speed: 10.5, size: 38, dmg: 1.12, cool: 180 }, nyx: { speed: 17, size: 21, dmg: 0.9 }, skade: { speed: 13 },
     motley: { speed: 13.5 }, adisa: { speed: 15 }, brakka: { speed: 11.5, size: 34, dmg: 1.05, cool: 160 }, corvin: { speed: 12.5 }, suri: { speed: 15, size: 32, dmg: 1.08, cool: 115 },
-    torvald: { speed: 16, size: 28, dmg: 1.04, cool: 150 }, bastion: { speed: 13, size: 25 },
+    thor: { speed: 16, size: 28, dmg: 1.04, cool: 150 }, bastion: { speed: 13, size: 25 },
   };
   // reach = how far each hitbox extends from the fighter's middle.
   const CHARS = [
@@ -129,7 +129,7 @@
       sp: { startup: 6, active: 16, recover: 26, dmg: 165, stun: 34, block: 19, kb: 6, lift: 14, stop: 13, x1: 84, x0: -40, y0: 10, y1: 190, rise: 11 },
     },
     {
-      id: "torvald", name: "Torvald", title: "Thunder God", style: "fist", hw: 34, h: 184, hp: 1040,
+      id: "thor", name: "Thor", title: "God of Thunder", style: "fist", hw: 34, h: 184, hp: 1040,
       speed: 4.5, jump: 16.5, power: 1.14, tempo: 1.12, stats: { speed: 2, power: 5, range: 4 },
       arm: "Storm axe", special: "Wrath of the Sky", specialInfo: "Lightning marches across the arena",
       reach: { l1: 126, l2: 130, low: 124, heavy: 158, launch: 118, airL: 114, airH: 130 },
@@ -681,7 +681,7 @@
   ];
 
   // How close each fighter wants to be before using their special.
-  const sensible = { jinzo: 330, morwen: 900, magnarr: 420, nyx: 900, skade: 560, motley: 520, adisa: 900, brakka: 360, corvin: 260, suri: 130, torvald: 560, bastion: 480 };
+  const sensible = { jinzo: 330, morwen: 900, magnarr: 420, nyx: 900, skade: 560, motley: 520, adisa: 900, brakka: 360, corvin: 260, suri: 130, thor: 560, bastion: 480 };
 
   function createAI(level) {
     const L = AI_LEVELS[level] || AI_LEVELS[1];

@@ -18,7 +18,7 @@ adisa.mp3                 adisa-wins.mp3
 brakka.mp3                brakka-wins.mp3
 dr-corvin.mp3             dr-corvin-wins.mp3
 suri.mp3                  suri-wins.mp3
-torvald.mp3               torvald-wins.mp3
+thor.mp3                  thor-wins.mp3
 bastion.mp3               bastion-wins.mp3
 
 The match
