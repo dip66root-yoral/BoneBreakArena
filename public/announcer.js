@@ -1,7 +1,7 @@
 /*
  * announcer.js: the deep voice that calls the names, the rounds and the winner.
  *
- * Every line is a recording. The names, wins and rounds are the player's own clip; k-o, perfect, draw, the win streaks and
+ * Every line is a recording. The names, wins and rounds are the player's own clip; k-o, perfect, draw, end-it, the win streaks and
  * the lines for Thor and Captain Winter are a computer voice (Kokoro, free to use) lowered to match it. Overwrite those files to use your own.
  *
  * ===== TO CHANGE OR ADD VOICE RECORDINGS =====
@@ -17,7 +17,7 @@ const VOICE_FILES = [
   "brakka-wins.mp3", "suri-wins.mp3", "skade-wins.mp3", "motley-wins.mp3", "jinzo-wins.mp3",
   "morwen-wins.mp3", "magnarr-wins.mp3", "nyx-wins.mp3", "adisa-wins.mp3", "dr-corvin-wins.mp3", "thor-wins.mp3", "captain-winter-wins.mp3",
   "round-1.mp3", "fight.mp3", "round-2.mp3", "final-round.mp3", "k-o.mp3", "perfect.mp3", "draw.mp3",
-  "three-in-a-row.mp3", "unstoppable.mp3", "legendary.mp3",
+  "end-it.mp3", "three-in-a-row.mp3", "unstoppable.mp3", "legendary.mp3",
 ];
 
 (function (root) {

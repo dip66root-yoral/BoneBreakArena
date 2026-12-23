@@ -144,21 +144,28 @@ const ENTRANCES = [
   },
 ];
 
-const entranceCache = [];
-// Everything about a fighter at one moment of their entrance
-function entranceAt(char, t, guard, d) {
-  const e = ENTRANCES[char], keys = (entranceCache[char] ??= e.keys.reduce((list, [at, pose, extra = {}]) => {
+// ----- Reading a script, for entrances and for the finishing moves in finishers.js -----
+// Turns the list of keys into poses for one body
+function readScript(keys, guard, d) {
+  return keys.reduce((list, [at, pose, extra = {}]) => {
     const last = list[list.length - 1] || { x: 0, y: 0 };
     const p = poseFrom(pose, guard, d); // turns and weapons that are not mentioned stay the way they were, instead of unwinding
     if (last.pose) { if (pose.turn === undefined) p[11] = nearest(0, last.pose[11]); if (pose.w === undefined) p[10] = nearest(p[10], last.pose[10]); if (pose.spin === undefined) p.spin = nearest(0, last.pose.spin); }
     list.push({ at, pose: p, x: extra.x ?? last.x, y: extra.y ?? 0, walk: !!extra.walk, ease: extra.ease }); return list;
-  }, []));
+  }, []);
+}
+// Everything about a body at one moment. `e` says when it is hidden, tinted or shaking
+function scriptAt(e, keys, t) {
   let i = keys.findIndex(k => k.at > t); if (i < 0) i = keys.length - 1; i = Math.max(1, i);
   const a = keys[i - 1], b = keys[i], u = unit((t - a.at) / (b.at - a.at)), q = b.ease === "in" ? u * u : b.ease === "out" ? 1 - (1 - u) ** 2 : b.ease === "line" ? u : smooth(u), mid = (p, r) => p + (r - p) * q;
   const pose = a.pose.map((v, k) => mid(v, b.pose[k]));
   return { pose, hold: mid(a.pose.hold, b.pose.hold), spin: mid(a.pose.spin, b.pose.spin), x: b.walk ? a.x + (b.x - a.x) * u : mid(a.x, b.x), y: mid(a.y, b.y), walk: b.walk && u < 1, hidden: (e.hide || []).some(([p, r]) => during(t, p, r)), away: !!e.away && during(t, ...e.away), tint: e.tint ? e.tint(t) : ["#000", 0], shake: e.jitter ? e.jitter(t) : 0 };
 }
-function entranceCamera(char, t) {
-  const list = ENTRANCES[char].camera; let i = list.findIndex(k => k[0] > t); if (i < 0) i = list.length - 1; i = Math.max(1, i);
+function scriptCamera(list, t) {
+  let i = list.findIndex(k => k[0] > t); if (i < 0) i = list.length - 1; i = Math.max(1, i);
   const a = list[i - 1], b = list[i], q = smooth(unit((t - a[0]) / (b[0] - a[0]))); return [1, 2, 3].map(k => a[k] + (b[k] - a[k]) * q);
 }
+
+const entranceCache = [];
+function entranceAt(char, t, guard, d) { return scriptAt(ENTRANCES[char], (entranceCache[char] ??= readScript(ENTRANCES[char].keys, guard, d)), t); }
+function entranceCamera(char, t) { return scriptCamera(ENTRANCES[char].camera, t); }

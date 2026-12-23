@@ -18,6 +18,9 @@
   const SPECIAL_COST = 50, MAX_METER = 100, MAX_GUARD = 100;
   const BOLT_DELAY = 26; // warning time before lightning lands
   const INTRO_TICKS = 78, VERSUS_TICKS = 96, ENTRANCE_TICKS = 300, KO_SLOW_TICKS = 100, KO_TICKS = 200, SLOW_MO = 0.25;
+  // The blow that would win the match leaves the loser swaying: the winner has FINISH_WAIT frames to press special, and
+  // then the finishing move plays (FINISHER_TICKS). The two stand FINISH_MARK to each side of the middle for it.
+  const FINISH_WAIT = 240, FINISHER_TICKS = 300, FINISH_MARK = 75;
   const DASH_TICKS = 20, TAP_TICKS = 14; // how long a dodge or dash lasts, and how quickly the second tap must follow
 
   // One input is a small number: each button is one bit.
@@ -175,7 +178,7 @@
   // quick: a rematch, which goes from the versus screen straight to round one
   function createMatch(charA, charB, quick = false) {
     return {
-      quick,
+      quick, finished: false, // finished: the round ended with a finishing move
       frame: 0, phase: "intro", pt: 0, round: 1, time: ROUND_SECONDS * 60,
       freeze: 0, winner: -1, matchWinner: -1, nextId: 1, shots: [],
       f: [makeFighter(charA, WORLD_W / 2 - 210, 1), makeFighter(charB, WORLD_W / 2 + 210, -1)],
@@ -276,6 +279,10 @@
     // Hitstop: the whole fight holds still for a moment on impact.
     if (s.freeze > 0) { s.freeze--; return events; }
 
+    if (s.phase === "finisher") { // all of it is acting, in finishers.js: here only the time passes
+      if (s.pt >= FINISHER_TICKS) endRound(s, KO_SLOW_TICKS);
+      return events;
+    }
     const fighting = s.phase === "fight";
     const dt = s.phase === "ko" && s.pt < KO_SLOW_TICKS ? SLOW_MO : 1;
     const oldX = [s.f[0].x, s.f[1].x];
@@ -288,7 +295,8 @@
       resolveHits(s, events);
       s.time--;
       checkRoundEnd(s);
-    } else if (s.pt >= KO_TICKS) nextRound(s);
+    } else if (s.phase === "finish") waitForFinisher(s);
+    else if (s.pt >= KO_TICKS) nextRound(s);
     return events;
   }
 
@@ -307,6 +315,10 @@
         f.vx = 0;
         if (f.st !== "idle") setState(f, "idle");
         if (i === s.winner && s.pt > KO_SLOW_TICKS + 15) setState(f, "win");
+      } else if (s.phase === "finish") {
+        f.vx = 0;
+        if (i !== s.winner) setState(f, "dizzy"); // back on their feet, but only just
+        else if (f.st !== "idle") setState(f, "idle");
       } else if (tryAttack(s, i, input, events)) {
         // a move just started
       } else if (f.wishT > 0) {
@@ -352,7 +364,7 @@
       if (f.stun <= 0) setState(f, input & IN.DOWN ? "crouch" : "idle");
     } else if (f.st === "dizzy") {
       f.vx *= 0.8;
-      if (f.t >= 75) setState(f, "idle");
+      if (f.t >= 75 && s.phase !== "finish") setState(f, "idle");
     } else if (f.st === "frozen") {
       f.vx *= 0.8;
       f.stun -= dt;
@@ -394,7 +406,7 @@
 
   function tryAttack(s, i, input, events) {
     const f = s.f[i];
-    if (!f.buf) return false;
+    if (!f.buf || s.phase !== "fight") return false;
     const current = f.st === "attack" ? getMove(f) : null;
     let name;
     if (f.buf === IN.SPECIAL) {
@@ -653,10 +665,35 @@
     if (a.hp > 0 && b.hp > 0 && !timeUp) return;
     const ha = a.hp / CHARS[a.char].hp, hb = b.hp / CHARS[b.char].hp;
     s.winner = ha === hb ? -1 : ha > hb ? 0 : 1;
-    if (s.winner >= 0) s.f[s.winner].wins++;
-    s.phase = "ko";
-    s.pt = timeUp && a.hp > 0 && b.hp > 0 ? KO_SLOW_TICKS : 0; // no slow motion on time-up
     s.shots = [];
+    const w = s.f[s.winner], loser = s.f[1 - s.winner];
+    if (w && w.wins === WINS_NEEDED - 1 && w.hp > 0 && loser.hp <= 0) { // the last blow of the match: down, up again, and at the winner's mercy
+      setState(loser, "hit"); loser.launched = true;
+      s.phase = "finish"; s.pt = 0;
+      return;
+    }
+    endRound(s, timeUp && a.hp > 0 && b.hp > 0 ? KO_SLOW_TICKS : 0); // no slow motion on time-up
+  }
+
+  function endRound(s, pt) {
+    if (s.winner >= 0) s.f[s.winner].wins++;
+    s.finished = s.phase === "finisher";
+    s.phase = "ko"; s.pt = pt;
+  }
+
+  function waitForFinisher(s) {
+    const w = s.f[s.winner], loser = s.f[1 - s.winner];
+    if (loser.st !== "dizzy" || w.st !== "idle") { s.pt = 0; w.buf = 0; return; } // the clock starts once both are standing
+    if (w.buf === IN.SPECIAL) {
+      s.phase = "finisher"; s.pt = 0;
+      w.x = WORLD_W / 2 - w.face * FINISH_MARK; loser.x = WORLD_W / 2 + w.face * FINISH_MARK; loser.face = -w.face;
+      w.vx = loser.vx = 0;
+      setState(loser, "ko");
+    } else if (s.pt >= FINISH_WAIT) { // too late: they fall over by themselves
+      setState(loser, "ko");
+      loser.vx = w.face * 3; loser.vy = -4; loser.y = -0.01;
+      endRound(s, 0);
+    }
   }
 
   function nextRound(s) {
@@ -691,6 +728,7 @@
     const tap = (bits, stance = 0) => { press = bits; hold = stance; gap = 5; };
     return function think(s, me) {
       const f = s.f[me], o = s.f[1 - me], c = CHARS[f.char];
+      if (s.phase === "finish" && me === s.winner) return s.pt > 50 && s.pt % 30 < 2 ? IN.SPECIAL : 0;
       if (s.phase !== "fight") { wait = hold = press = 0; script = []; return 0; }
       const toward = o.x > f.x ? IN.RIGHT : IN.LEFT, away = toward ^ 3;
       const dist = Math.abs(o.x - f.x), rnd = Math.random();
@@ -745,6 +783,6 @@
     };
   }
 
-  return { WORLD_W, IN, CHARS, SPECIAL_COST, MAX_METER, MAX_GUARD, INTRO_TICKS, VERSUS_TICKS, ENTRANCE_TICKS, roundCall, entranceOf, KO_SLOW_TICKS, BOLT_DELAY, WINS_NEEDED,
+  return { WORLD_W, IN, CHARS, SPECIAL_COST, MAX_METER, MAX_GUARD, INTRO_TICKS, VERSUS_TICKS, ENTRANCE_TICKS, roundCall, entranceOf, KO_SLOW_TICKS, FINISH_WAIT, FINISHER_TICKS, FINISH_MARK, BOLT_DELAY, WINS_NEEDED,
            createMatch, clone, step, hurtBoxes, hitBox, shotBox, createAI };
 });
