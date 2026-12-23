@@ -99,6 +99,8 @@ A stick appears under your left thumb: slide to move, up to jump, down to crouch
 
 ## If it runs slowly
 
+The picture fills the window whatever its shape: a wide or tall window shows more of the arena, and nobody is stretched. The rules of the fight are the same for everyone. **Full screen** in the top corner (in the pause menu, the bottom corner) hides the browser as well.
+
 The game lowers its 3D detail by itself until it is smooth. You can also pick **Graphics: Low** in the main menu or the pause menu. On the opening screen and in the menu, two fighters controlled by the computer fight behind the buttons. Press **P** to see the speed and which graphics chip the browser is using. If that says "SwiftShader" or "Basic Render", the browser is not using your graphics chip: in Chrome, turn on Settings > System > "Use graphics acceleration when available" and restart it.
 
 To tune the fighters, edit `CHARS` and `BASE` at the top of `public/sim.js`, then restart the server.

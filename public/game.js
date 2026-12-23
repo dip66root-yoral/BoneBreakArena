@@ -16,7 +16,10 @@ const $ = id => document.getElementById(id);
 const canvas = $("game"), hudCanvas = $("hud"), stage = $("stage");
 const fxCtx = canvas.getContext("2d"), hudCtx = hudCanvas.getContext("2d");
 let ctx = fxCtx; // where drawing goes right now: the effects layer, or the display layer while drawHud runs
-const W = 1280, H = 720, GROUND = 610, TICK = 1000 / 60, TAU = Math.PI * 2;
+// The picture is 1280x720, plus whatever more the shape of the window has room for: OX on each side, OY above and a bit below.
+// fit() sets these. The rules in sim.js know nothing about them, so everyone fights the same fight.
+let W = 1280, H = 720, OX = 0, OY = 0, GROUND = 610, EDGE = 0; // EDGE: kept clear at the sides, for the notch of a phone
+const TICK = 1000 / 60, TAU = Math.PI * 2;
 const { CHARS, IN } = Sim;
 const params = new URLSearchParams(location.search);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -41,9 +44,13 @@ function fit() {
   const turned = (thumbs.turned = thumbs.on && innerHeight > innerWidth), wide = turned ? innerHeight : innerWidth, high = turned ? innerWidth : innerHeight, app = $("app");
   document.body.classList.toggle("turned", turned);
   app.style.width = `${wide}px`; app.style.height = `${high}px`; app.style.transform = turned ? `translateX(${innerWidth}px) rotate(90deg)` : "";
+  const shape = wide / high; W = Math.round(720 * clamp(shape, 16 / 9, 2.8)); H = Math.round(Math.min(1280 / Math.min(shape, 16 / 9), 1120));
+  OX = (W - 1280) / 2; OY = Math.round((H - 720) * 0.7); GROUND = 610 + OY;
   const scale = Math.min(wide / W, high / H);
+  const notch = getComputedStyle($("notch")), px = n => parseFloat(notch[n]) || 0; EDGE = Math.round((turned ? Math.max(px("paddingTop"), px("paddingBottom")) : Math.max(px("paddingLeft"), px("paddingRight"))) / scale);
+  stage.style.width = `${W}px`; stage.style.height = `${H}px`; stage.style.setProperty("--edge", `${EDGE}px`); world3d.frame(W, H, OX, OY);
   stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
-  const sharp = clamp(scale * (devicePixelRatio || 1), 0.6, 1.5), soft = Math.min(sharp, world3d.mode === "low" || world3d.quality < 0.8 ? 0.75 : 1.25);
+  const sharp = clamp(scale * (devicePixelRatio || 1), 0.6, Math.min(1.5, Math.sqrt(2.4e6 / (W * H)))), soft = Math.min(sharp, world3d.mode === "low" || world3d.quality < 0.8 ? 0.75 : 1.25);
   canvas.width = Math.round(W * soft); canvas.height = Math.round(H * soft);
   hudCanvas.width = Math.round(W * sharp); hudCanvas.height = Math.round(H * sharp); hudKey = "";
   world3d.resize(W * sharp, H * sharp);
@@ -107,7 +114,7 @@ const THROAT = [0.8, 0.9, 0.56, 0.94, 0.86, 0.9, 0.74, 0.62, 0.72, 0.88]; // how
 const wakeSound = e => { const first = !audio.ctx; audio.wake(!!e); if (first && audio.ctx) announcer.prepare(); };
 for (const name of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) addEventListener(name, wakeSound, true); // phones only count lifting the finger
 wakeSound(); // Browsers that know the game let the music start by itself. Everywhere else it is loaded now and starts with the first touch.
-const sideOf = x => (x - cam.x) / 640;
+const sideOf = x => (x - cam.x) / (W / 2);
 const play = (name, x) => audio.play(name, { pan: x === undefined ? 0 : sideOf(x), to: audio.fight });
 // Who is making the sound: where they stand and how deep their voice is
 const speaker = i => { const f = game.s.f[i]; return { pan: sideOf(f.x), throat: THROAT[f.char] }; };
@@ -774,12 +781,15 @@ const casting = s => {
 };
 const inVersus = s => s.phase === "intro" && s.round === 1 && s.pt < Sim.VERSUS_TICKS;
 
+// Keeps the camera inside the arena. A picture wider than the arena stays in the middle of it.
+const inYard = (x, half, more = 40) => (half - more > Sim.WORLD_W / 2 ? Sim.WORLD_W / 2 : clamp(x, half - more, Sim.WORLD_W - half + more));
+
 function updateCamera(s) {
   if (inVersus(s)) { cam.x = 800; cam.y = 0; cam.z = 1.25; return; }
   const enters = Sim.entranceOf(s);
   if (enters >= 0) {
     const f = s.f[enters], [x, y, z] = entranceCamera(f.char, entranceTime(s)), half = W / 2 / z;
-    cam.x = clamp(f.x + f.face * x, half - 40, Sim.WORLD_W - half + 40); cam.y = y; cam.z = z; dim += (0.3 - dim) * 0.1; bars += (1 - bars) * 0.16; return;
+    cam.x = inYard(f.x + f.face * x, half); cam.y = y; cam.z = z; dim += (0.3 - dim) * 0.1; bars += (1 - bars) * 0.16; return;
   }
   const [a, b] = s.f, who = casting(s), koing = s.phase === "ko" && s.pt < Sim.KO_SLOW_TICKS && s.winner >= 0, winner = s.phase === "ko" && s.pt > Sim.KO_SLOW_TICKS + 15 && s.winner >= 0;
   let x = (a.x + b.x) / 2, z = clamp(1230 / (Math.abs(a.x - b.x) + 385), 1.03, 1.8), y = Math.min(0, Math.min(a.y, b.y) * 0.3 + 30), speed = 0.09;
@@ -789,7 +799,7 @@ function updateCamera(s) {
   else if (winner) { x = s.f[s.winner].x; z = calm ? z : 1.95; y = -16; speed = 0.06; }
   cam.x += (x - cam.x) * speed; cam.y += (y - cam.y) * speed; cam.z += (z - cam.z) * speed;
   const half = W / 2 / cam.z;
-  cam.x = clamp(cam.x, half - 40, Sim.WORLD_W - half + 40);
+  cam.x = inYard(cam.x, half);
   dim += ((who >= 0 ? 0.72 : koing ? 0.45 : 0) - dim) * 0.18;
   bars += ((who >= 0 || koing ? 1 : 0) - bars) * 0.16;
 }
@@ -833,11 +843,12 @@ function drawFight(s, alpha) {
 }
 
 function speedLines(color) {
+  const far = Math.hypot(W, H) / 2 + 160, sx = W / 1280, sy = H / 720;
   ctx.save(); ctx.translate(W / 2, H / 2); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = color;
   for (let i = 0; i < 44; i++) {
     const a = rand(0, TAU), r = rand(330, 460), w = rand(0.004, 0.014);
     ctx.globalAlpha = rand(0.08, 0.32);
-    ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 1.4, Math.sin(a) * r * 0.8); ctx.lineTo(Math.cos(a - w) * 900, Math.sin(a - w) * 900); ctx.lineTo(Math.cos(a + w) * 900, Math.sin(a + w) * 900); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 1.4 * sx, Math.sin(a) * r * 0.8 * sy); ctx.lineTo(Math.cos(a - w) * far * sx, Math.sin(a - w) * far * sy); ctx.lineTo(Math.cos(a + w) * far * sx, Math.sin(a + w) * far * sy); ctx.fill();
   }
   ctx.restore();
 }
@@ -852,18 +863,19 @@ function drawBoxes(s) {
 const slide = t => 1 - Math.pow(1 - clamp(t, 0, 1), 4);
 function drawVersus(s) {
   const t = s.pt, inn = slide(t / 34), out = clamp((t - Sim.VERSUS_TICKS + 14) / 14, 0, 1);
-  for (let i = 0; i < 2; i++) { const side = i ? 1 : -1; views[i].sx = 800 + side * 262; world3d.place(views[i].body, 800 + side * (262 + (1 - inn) * 520 - t * 0.12), -96, -side, -0.12, 2.15); }
+  const apart = 262 + OX * 0.4; // further from each other on a wide screen
+  for (let i = 0; i < 2; i++) { const side = i ? 1 : -1; views[i].sx = 800 + side * apart; world3d.place(views[i].body, 800 + side * (apart + (1 - inn) * (520 + OX) - t * 0.12), -96, -side, -0.12, 2.15); }
   world3d.render(cam, clock, { dim: 0.86, fill: 1.2 });
-  ctx.save();
-  const low = ctx.createLinearGradient(0, 470, 0, 665); low.addColorStop(0, "rgba(5,3,6,0)"); low.addColorStop(0.8, "rgba(5,3,6,.97)"); ctx.fillStyle = low; ctx.fillRect(0, 470, W, 200);
-  ctx.fillStyle = "#050306"; ctx.fillRect(0, 0, W, 60); ctx.fillRect(0, H - 60, W, 60);
+  ctx.save(); ctx.translate(OX, OY); const below = H - OY; // counted from the usual 1280x720 in the middle
+  const low = ctx.createLinearGradient(0, 470, 0, 665); low.addColorStop(0, "rgba(5,3,6,0)"); low.addColorStop(0.8, "rgba(5,3,6,.97)"); ctx.fillStyle = low; ctx.fillRect(-OX, 470, W, 200);
+  ctx.fillStyle = "#050306"; ctx.fillRect(-OX, -OY, W, 60 + OY); ctx.fillRect(-OX, 660, W, below - 660);
   // A sword cut splits the screen, and burns
   const cut = slide((t - 12) / 20), n = lavish() ? 13 : 7; ctx.globalCompositeOperation = "lighter";
   for (let i = 0; i < n; i++) { const k = (i + 0.5) / n; if (k < cut) flame(ctx, lerp(720, 560, k) + 6, lerp(60, 660, k) + 14, 34 + (i * 37 % 20), { char: s.f[i % 2].char, seed: i * 3, time: clock, alpha: 0.85 * Math.min(1, (cut - k) * 5) }); }
   for (const [w, c, a] of [[26, "#ff3a1c", 0.25], [9, "#ff6a3c", 0.6], [2.5, "#fff0dc", 1]]) { ctx.globalAlpha = a; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(720, 60); ctx.lineTo(lerp(720, 640 + w, cut), lerp(60, 360, cut)); ctx.lineTo(lerp(720, 560, cut), lerp(60, 660, cut)); ctx.lineTo(lerp(720, 640 - w, cut), lerp(60, 360, cut)); ctx.fill(); }
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
   for (let i = 0; i < 2; i++) {
-    const c = CHARS[s.f[i].char], x = i ? W - 60 + (1 - inn) * 500 : 60 - (1 - inn) * 500;
+    const c = CHARS[s.f[i].char], side = OX - Math.max(EDGE, OX * 0.35), x = i ? 1220 + side + (1 - inn) * 500 : 60 - side - (1 - inn) * 500;
     ctx.textAlign = i ? "right" : "left"; ctx.shadowColor = "#000"; ctx.shadowBlur = 20;
     ctx.font = `700 118px ${DISPLAY}`; ctx.fillStyle = emberText(ctx, (i ? 604 : 176) - 80, 90); ctx.fillText(c.name, x, i ? 604 : 176);
     ctx.fillStyle = views[i].look.glow; ctx.font = `700 27px ${BODY}`; ctx.fillText(c.title, x + (i ? -4 : 4), i ? 638 : 210);
@@ -912,7 +924,7 @@ function drawHud(s, official) {
   hudKey = key; ctx = hudCtx;
   ctx.setTransform(hudCanvas.width / W, 0, 0, hudCanvas.height / H, 0, 0); ctx.clearRect(0, 0, W, H);
   if (!hide) paintHud(s, official);
-  if (count) { ctx.save(); ctx.textAlign = "center"; ctx.shadowColor = "#000"; ctx.shadowBlur = 24; ctx.font = `700 200px ${DISPLAY}`; ctx.fillStyle = BONE; ctx.fillText(count, W / 2, 420); ctx.restore(); }
+  if (count) { ctx.save(); ctx.textAlign = "center"; ctx.shadowColor = "#000"; ctx.shadowBlur = 24; ctx.font = `700 200px ${DISPLAY}`; ctx.fillStyle = BONE; ctx.fillText(count, W / 2, 420 + OY); ctx.restore(); }
   ctx = fxCtx;
 }
 const FIGHT_SIGN = 36, KO_CALL = 16; // how long "Fight" stays up, and how long after the final blow "K.O." lands
@@ -931,13 +943,15 @@ function paintHud(s, official) {
   const big = thumbs.on ? 1.3 : 1; // small words are larger on a phone
   ctx.textBaseline = "alphabetic"; ctx.lineJoin = "round";
   const shadeTop = ctx.createLinearGradient(0, 0, 0, 170); shadeTop.addColorStop(0, "rgba(5,3,5,.85)"); shadeTop.addColorStop(1, "rgba(5,3,5,0)"); ctx.fillStyle = shadeTop; ctx.fillRect(0, 0, W, 170);
+  const mid = W / 2 - EDGE; // the bars reach from the edges of the screen to the clock, however wide it is
   for (let i = 0; i < 2; i++) {
     const f = s.f[i], c = CHARS[f.char], v = views[i], hp = f.hp / c.hp, low = hp < 0.25, own = OWN_FIRE[f.char] ? OWN_FIRE[f.char][1] : "#ff7a22";
     ctx.save();
     if (i) { ctx.translate(W, 0); ctx.scale(-1, 1); }
+    ctx.translate(EDGE, 0);
 
     // Health, full side towards the clock
-    const x = 104, y = 24, w = 462, h = 34, slant = 16, right = x + w;
+    const x = 104, y = 24, w = mid - 178, h = 34, slant = 16, right = x + w;
     shape([[x - 20, y - 6], [right + 2, y - 6], [right + slant + 11, y + h / 2 + 2], [right + slant + 2, y + h + 6], [x - 20, y + h + 6]]); ctx.fillStyle = gold(y - 6, h + 12); ctx.fill();
     shape([[x - 20, y - 2], [right, y - 2], [right + slant + 5, y + h / 2 + 2], [right + slant - 1, y + h + 2], [x - 20, y + h + 2]]); ctx.fillStyle = "#120809"; ctx.fill();
     const bar = (from, to, fill) => { if (to <= from) return; const l = x + w * (1 - to), r = x + w * (1 - from); shape([[l, y], [r, y], [r + slant, y + h], [l + slant, y + h]]); ctx.fillStyle = fill; ctx.fill(); };
@@ -958,7 +972,7 @@ function paintHud(s, official) {
       if (full > 0) { const g = ctx.createLinearGradient(0, my, 0, my + mh); g.addColorStop(0, full === 1 ? "#ffffff" : v.look.glow); g.addColorStop(full === 1 ? 0.45 : 0.3, v.look.glow); g.addColorStop(1, v.look.card); ctx.save(); if (full === 1) { ctx.shadowColor = v.look.glow; ctx.shadowBlur = 18 * hudCanvas.width / W; } else ctx.globalAlpha = 0.75; cell(full); ctx.fillStyle = g; ctx.fill(); ctx.restore(); }
     }
     // Guard appears once it has been worn down
-    if (f.guard < Sim.MAX_GUARD) { ctx.fillStyle = "#120809"; ctx.fillRect(400, 73, 170, 10); ctx.fillStyle = f.guard < 35 ? "#ff9a4a" : "#e4d6c2"; ctx.fillRect(570 - 168 * f.guard / 100, 75, 168 * f.guard / 100, 6); }
+    if (f.guard < Sim.MAX_GUARD) { ctx.fillStyle = "#120809"; ctx.fillRect(mid - 240, 73, 170, 10); ctx.fillStyle = f.guard < 35 ? "#ff9a4a" : "#e4d6c2"; ctx.fillRect(mid - 70 - 168 * f.guard / 100, 75, 168 * f.guard / 100, 6); }
 
     // Portrait: a cut stone in a gold frame
     const px = 18, py = 12, ps = 92, cutted = o => shape([[px + 16 - o * 0.6, py - o], [px + ps + o, py - o], [px + ps + o, py + ps - 16 + o * 0.6], [px + ps - 16 + o * 0.6, py + ps + o], [px - o, py + ps + o], [px - o, py + 16 - o * 0.6]]);
@@ -974,10 +988,10 @@ function paintHud(s, official) {
     ctx.save(); ctx.translate(bx - 16, by - 17); ctx.fillStyle = ready ? "#fff8e8" : "#8f7d6b"; ctx.fill(FIRE_ICON); ctx.restore();
 
     // Rounds won: small red moons
-    for (let k = 0; k < Sim.WINS_NEEDED; k++) { const mx = 556 - k * 30, my = 105; ctx.beginPath(); ctx.arc(mx, my, 11, 0, TAU); ctx.fillStyle = gold(my - 11, 22); ctx.fill(); ctx.beginPath(); ctx.arc(mx, my, 8, 0, TAU); ctx.fillStyle = k < f.wins ? "#ff4a26" : "#120809"; ctx.fill(); if (k < f.wins) { ctx.globalCompositeOperation = "lighter"; glow(mx, my, 28, "#ff5a30", 0.8); ctx.globalCompositeOperation = "source-over"; } }
+    for (let k = 0; k < Sim.WINS_NEEDED; k++) { const mx = mid - 84 - k * 30, my = 105; ctx.beginPath(); ctx.arc(mx, my, 11, 0, TAU); ctx.fillStyle = gold(my - 11, 22); ctx.fill(); ctx.beginPath(); ctx.arc(mx, my, 8, 0, TAU); ctx.fillStyle = k < f.wins ? "#ff4a26" : "#120809"; ctx.fill(); if (k < f.wins) { ctx.globalCompositeOperation = "lighter"; glow(mx, my, 28, "#ff5a30", 0.8); ctx.globalCompositeOperation = "source-over"; } }
     ctx.restore();
 
-    ctx.textAlign = i ? "right" : "left"; const tx = i ? W - 126 : 126;
+    ctx.textAlign = i ? "right" : "left"; const tx = i ? W - 126 - EDGE : 126 + EDGE;
     ctx.save(); ctx.shadowColor = "#000"; ctx.shadowBlur = 8 * hudCanvas.width / W;
     ctx.fillStyle = BONE; ctx.font = `700 40px ${DISPLAY}`; ctx.fillText(c.name, tx, 119);
     const nameWidth = ctx.measureText(c.name).width + 12;
@@ -988,19 +1002,19 @@ function paintHud(s, official) {
     const k = hudCombo[i];
     if (k.life > 0) {
       ctx.globalAlpha = Math.min(1, k.life / 20); ctx.strokeStyle = "rgba(20,5,5,.9)"; ctx.lineWidth = 10;
-      const cx = i ? W - 34 : 34, size = 96 * (1 + k.pop * 0.35); ctx.font = `700 ${size}px ${DISPLAY}`; ctx.strokeText(`${k.count} hits`, cx, 246); ctx.fillStyle = emberText(ctx, 246 - size * 0.62, size * 0.72); ctx.fillText(`${k.count} hits`, cx, 246);
+      const cx = i ? W - 34 - EDGE : 34 + EDGE, size = 96 * (1 + k.pop * 0.35); ctx.font = `700 ${size}px ${DISPLAY}`; ctx.strokeText(`${k.count} hits`, cx, 246); ctx.fillStyle = emberText(ctx, 246 - size * 0.62, size * 0.72); ctx.fillText(`${k.count} hits`, cx, 246);
       ctx.lineWidth = 5; ctx.font = `700 ${24 * big}px ${BODY}`; ctx.strokeText(`${k.dmg} damage`, cx, 282); ctx.fillStyle = BONE; ctx.fillText(`${k.dmg} damage`, cx, 282);
       ctx.globalAlpha = 1;
     }
   }
   // The clock is the blood moon
   const left = Math.max(0, Math.ceil(official.time / 60)), late = left <= 10;
-  ctx.beginPath(); ctx.arc(640, 54, 51, 0, TAU); ctx.fillStyle = gold(3, 102); ctx.fill();
-  const moon = ctx.createRadialGradient(626, 38, 6, 640, 54, 48); moon.addColorStop(0, late ? "#ff6a3c" : "#c8351f"); moon.addColorStop(0.7, late ? "#c01a10" : "#5c100c"); moon.addColorStop(1, "#1c0606"); ctx.beginPath(); ctx.arc(640, 54, 46, 0, TAU); ctx.fillStyle = moon; ctx.fill();
+  ctx.beginPath(); ctx.arc(W / 2, 54, 51, 0, TAU); ctx.fillStyle = gold(3, 102); ctx.fill();
+  const moon = ctx.createRadialGradient(W / 2 - 14, 38, 6, W / 2, 54, 48); moon.addColorStop(0, late ? "#ff6a3c" : "#c8351f"); moon.addColorStop(0.7, late ? "#c01a10" : "#5c100c"); moon.addColorStop(1, "#1c0606"); ctx.beginPath(); ctx.arc(W / 2, 54, 46, 0, TAU); ctx.fillStyle = moon; ctx.fill();
   ctx.save(); ctx.shadowColor = "#000"; ctx.shadowBlur = 10; ctx.textAlign = "center"; ctx.fillStyle = "#fff6e6"; ctx.font = `700 66px ${DISPLAY}`; ctx.fillText(left, W / 2, 76); ctx.restore();
   if (game.mode === "online") {
     ctx.textAlign = "center"; ctx.font = `500 ${16 * big}px ${BODY}`; ctx.fillStyle = net.ping > 150 ? "#ffb06a" : "#d3c6b5"; ctx.fillText(`${Math.round(net.ping)} ms`, W / 2, thumbs.on ? 190 : 172);
-    if (game.stalled) { ctx.font = `700 40px ${DISPLAY}`; ctx.fillStyle = BONE; ctx.fillText("Waiting for the connection", W / 2, 340); }
+    if (game.stalled) { ctx.font = `700 40px ${DISPLAY}`; ctx.fillStyle = BONE; ctx.fillText("Waiting for the connection", W / 2, 340 + OY); }
   }
   announce(official);
 }
@@ -1015,7 +1029,7 @@ function calling(s) {
     if (s.pt > KO_CALL && s.pt < 118) [text, t] = [timeUp ? "Time" : s.winner < 0 ? "Double K.O." : "K.O.", (s.pt - KO_CALL) / 6];
     else if (s.pt >= 118) [text, t] = [s.winner < 0 ? "Draw" : `${CHARS[s.f[s.winner].char].name} wins`, (s.pt - 118) / 12];
   }
-  return text && { text, t: clamp(t, 0, 1), y: s.phase === "ko" && s.pt >= 118 ? 572 : 280, size: text.length > 12 ? 128 : text.length > 8 ? 160 : 210 };
+  return text && { text, t: clamp(t, 0, 1), y: OY + (s.phase === "ko" && s.pt >= 118 ? 572 : 280), size: text.length > 12 ? 128 : text.length > 8 ? 160 : 210 };
 }
 function announce(s) {
   const now = calling(s); if (!now) return; const { text, t, y, size } = now;
@@ -1184,7 +1198,7 @@ function paintEntrance(s, who) {
 
 // The fighter's name across the bottom, and how to move on
 function nameCard(s, who) {
-  const f = s.f[who], c = CHARS[f.char], t = entranceTime(s), k = slide((t - (ENTRANCES[f.char].card || 34)) / 26) * clamp((Sim.ENTRANCE_TICKS - t) / 14, 0, 1), x = who ? W - 70 : 70, out = (1 - k) * 60 * (who ? 1 : -1);
+  const f = s.f[who], c = CHARS[f.char], t = entranceTime(s), k = slide((t - (ENTRANCES[f.char].card || 34)) / 26) * clamp((Sim.ENTRANCE_TICKS - t) / 14, 0, 1), x = who ? W - 70 - EDGE : 70 + EDGE, out = (1 - k) * 60 * (who ? 1 : -1);
   ctx.save(); ctx.textBaseline = "alphabetic"; ctx.textAlign = who ? "right" : "left";
   if (k > 0) {
     ctx.globalAlpha = k; ctx.shadowColor = "#000"; ctx.shadowBlur = 16;
@@ -1484,7 +1498,7 @@ function tickShow() {
     for (let i = 0; i < 2; i++) updateView(views[i], s.f[i], s.freeze > 0);
     updateEffects();
     const z = clamp((screen === "title" ? 1150 : 760) / (Math.abs(p.x - q.x) + 385), 0.98, 1.5), half = W / 2 / cam.z;
-    cam.z += (z - cam.z) * 0.05; cam.y += (0 - cam.y) * 0.1; const x = clamp((p.x + q.x) / 2 - center() / cam.z, half - 40, Sim.WORLD_W - half + 40); cam.x += (x - cam.x) * 0.08;
+    cam.z += (z - cam.z) * 0.05; cam.y += (0 - cam.y) * 0.1; const x = inYard((p.x + q.x) / 2 - center() / cam.z, half, 40 + OX * 1.4); cam.x += (x - cam.x) * 0.08;
   });
 }
 
@@ -1492,9 +1506,9 @@ function updateMenus() {
   if (screen !== "select") return tickShow();
   hero.fight = null; hideBodies(); updateEffects();
   cam.x = 800; cam.y = 0; cam.z = 1.12; world3d.heat = lerp(world3d.heat, 1, 0.03);
-  const [a, b] = pick.chars, big = c => (c === 2 || c === 7 ? 1.75 : 1.95);
-  pose(0, a, false, 800 - 330, 1, -0.12, big(a), pick.locked[0], -40);
-  if (pick.mode === "online" || pick.turn >= 1) pose(1, b, a === b, 800 + 330, -1, -0.12, big(b), pick.locked[1], -40);
+  const [a, b] = pick.chars, big = c => (c === 2 || c === 7 ? 1.75 : 1.95), aside = 330 + (OX - EDGE) * 0.55;
+  pose(0, a, false, 800 - aside, 1, -0.12, big(a), pick.locked[0], -40);
+  if (pick.mode === "online" || pick.turn >= 1) pose(1, b, a === b, 800 + aside, -1, -0.12, big(b), pick.locked[1], -40);
 }
 
 // Flames behind the name of the game on the opening screen. It is on the page above this layer, so the letters stand in the fire.
@@ -1507,7 +1521,7 @@ function logoFire() {
 function drawMenus(alpha) {
   if (screen === "select") {
     world3d.render(cam, clock, { dim: 0.4, fill: 1.15 }); ctx.save(); world(); drawBits(); ctx.restore();
-    if (pick.mode === "online" || pick.turn >= 1) drawVs(640, 250, 1, 130);
+    if (pick.mode === "online" || pick.turn >= 1) drawVs(W / 2, 250 + OY, 1, 130);
     return;
   }
   if (hero.fight) inShow(hero.fight, () => drawFight(game.s, alpha));
@@ -1517,10 +1531,27 @@ function drawMenus(alpha) {
 }
 
 // From the opening screen into the game. Browsers only allow sound, and a full screen, after a press like this one.
+const wantsFull = () => { try { return localStorage.getItem("full") === "on"; } catch { return false; } };
+const isFull = () => !!document.fullscreenElement;
+async function goFull() {
+  try {
+    await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    if (thumbs.on) await screenTurn(); else if (navigator.keyboard && navigator.keyboard.lock) await navigator.keyboard.lock(["Escape"]); // Esc goes on pausing the game; holding it leaves the full screen
+  } catch { /* an iPhone, or not allowed here: the game fills the window instead, and turns itself on a phone */ }
+}
+const screenTurn = () => window.screen.orientation.lock("landscape");
+function showFull() {
+  const box = $("full"), full = isFull(), hide = screen === null || !document.fullscreenEnabled || !$("help").hidden;
+  if (box.hidden !== hide) box.hidden = hide;
+  box.classList.toggle("low", !!game); // the health bars are up there
+  const text = full ? "Leave full screen" : "Full screen", label = box.lastElementChild; if (label.textContent !== text) { label.textContent = text; box.classList.toggle("on", full); }
+}
+$("full").addEventListener("click", () => { const on = !isFull(); try { localStorage.setItem("full", on ? "on" : "off"); } catch { /* not remembered */ } if (on) goFull(); else document.exitFullscreen(); $("full").blur(); });
+document.addEventListener("fullscreenchange", () => { fit(); if (!isFull()) ACTIONS.pause(); }); // nobody should be hit while the picture changes size
 function enter() {
   if (screen !== "title") return;
   audio.play("gong", { vary: 0 }); show("menu");
-  if (thumbs.on) { const page = document.documentElement; Promise.resolve(page.requestFullscreen && page.requestFullscreen({ navigationUI: "hide" })).then(() => window.screen.orientation.lock("landscape")).catch(() => { /* an iPhone, or not allowed here: the game turns itself instead */ }); }
+  if (thumbs.on || wantsFull()) goFull();
   const code = params.get("room"); if (code) { $("codeInput").value = code.slice(0, 4).toUpperCase(); joinRoom($("codeInput").value); }
 }
 
@@ -1644,7 +1675,7 @@ function onKey(e) {
 
 function tick() {
   clock++;
-  readStart(); updatePause(); if (clock % 8 === 0) watchSound();
+  readStart(); updatePause(); if (clock % 8 === 0) { watchSound(); showFull(); }
   const frozen = game && (game.hold || paused && game.mode !== "online"), fighting = !!game && screen === null;
   audio.setMood(document.hidden ? "away" : fighting && !frozen ? "fight" : "menu");
   if ($("pauseButton").hidden === (fighting && !frozen)) $("pauseButton").hidden = !(fighting && !frozen);

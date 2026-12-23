@@ -10,7 +10,8 @@
 import * as THREE from "./vendor/three.module.js";
 import { Fighter3D, load, image, isLoaded, options, shared, VIGNETTE } from "./fighters.js";
 
-const W = 1280, H = 720, FOV = 32, NEAR_SCALE = H / 2 / Math.tan(FOV / 2 * Math.PI / 180), GROUND = 610;
+const W = 1280, H = 720, FOV = 32, // the middle of the picture; frame() shows more around it when the window has another shape
+  NEAR_SCALE = H / 2 / Math.tan(FOV / 2 * Math.PI / 180), GROUND = 610;
 const FIRES = [[250, -215], [1350, -215], [-150, -330], [1750, -330]];
 const BLAZE = [[330, -300, 0.05], [455, -330, 0.5], [575, -345, 0.75], [690, -350, 0.35], [910, -350, 0.6], [1025, -345, 0.3], [1145, -330, 0.8], [1270, -300, 0.15], [-330, -300, 0.4], [1930, -300, 0.45]]; // fires along the steps: x, z, and how hot the fight must be before each one is lit
 const BANNERS = [[-40, -380], [180, -520], [1420, -520], [1640, -380]];
@@ -79,7 +80,7 @@ export class Stage {
   // ----- The courtyard -----
   buildArena() {
     const group = new THREE.Group(), pictures = {}; this.yard.add(group);
-    const picture = name => { if (!pictures[name]) { const t = (pictures[name] = new THREE.Texture()); image(`arena/${name}.webp`).then(i => { t.image = i; t.needsUpdate = true; }).catch(() => {}); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = !["floor", "sky"].includes(name); t.anisotropy = name === "floor" && !this.software ? 4 : 1; } return pictures[name]; };
+    const picture = name => { if (!pictures[name]) { const t = (pictures[name] = new THREE.Texture()); image(`arena/${name}.webp`).then(i => { t.image = i; t.needsUpdate = true; }).catch(() => {}); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = !["floor", "sky"].includes(name); t.anisotropy = name === "floor" && !this.software ? 4 : 1; if (["temple", "steps", "floor"].includes(name)) t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; } return pictures[name]; };
     // Plain picture, darkened by `tint` and towards the corners of the screen. sway moves a banner in the wind.
     const paint = (name, o = {}) => new THREE.ShaderMaterial({
       uniforms: { ...shared, map: { value: picture(name) }, tint: this.tint, own: { value: new THREE.Color(o.color || "#fff") }, opacity: { value: o.opacity ?? 1 }, time: this.time, sway: { value: o.sway || 0 } },
@@ -92,10 +93,11 @@ export class Stage {
     });
     const flat = (name, x, y, z, order, o = {}) => { const k = new THREE.Mesh(o.parts ? patches(x[1] - x[0], y[1] - y[0], o.parts) : new THREE.PlaneGeometry(x[1] - x[0], y[1] - y[0], 1, o.sway ? 10 : 1), paint(name, o)); k.position.set((x[0] + x[1]) / 2, (y[0] + y[1]) / 2, z); k.renderOrder = order; group.add(k); return k; };
 
+    // The temple, the steps and the floor go on past the edge of their pictures, mirrored, for windows wider than 16:9.
     flat("sky", [-2600, 4200], [-1270, 2130], -3000, 0, { solid: true, color: "#c9c0c0" });
-    flat("temple", [-520, 2120], [60, 960], -940, 1, { parts: [[0, 0.2, 0.34, 0.9], [0.66, 0.2, 1, 0.9], [0.34, 0.86, 0.66, 1]] });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(2600, 880).rotateX(-Math.PI / 2), paint("floor", { solid: true, color: "#c4bcbc" })); floor.position.set(800, 0, -40); floor.renderOrder = 2; group.add(floor);
-    flat("steps", [-460, 2060], [-60, 860], -470, 3, { parts: [[0, 0.74, 1, 0.96], [0.14, 0.36, 0.3, 0.74], [0.69, 0.36, 0.86, 0.74]] });
+    flat("temple", [-520, 2120], [60, 960], -940, 1, { parts: [[-0.4, 0.2, 0.34, 0.9], [0.66, 0.2, 1.4, 0.9], [0.34, 0.86, 0.66, 1]] });
+    const floor = new THREE.Mesh(patches(2600, 880, [[-0.4, 0, 1.4, 1.5]]).rotateX(-Math.PI / 2), paint("floor", { solid: true, color: "#c4bcbc" })); floor.position.set(800, 0, -40); floor.renderOrder = 2; group.add(floor);
+    flat("steps", [-460, 2060], [-60, 860], -470, 3, { parts: [[-0.4, 0.74, 1.4, 0.96], [0.14, 0.36, 0.3, 0.74], [0.69, 0.36, 0.86, 0.74]] });
     BANNERS.forEach(([x, z], i) => flat("banner", [x - 60, x + 60], [165, 495], z, 4, { sway: i + 1, color: "#8a6f6c" }));
     flat("gate", [40, 1560], [-60, 700], -400, 5, { parts: [[0, 0, 1, 0.35], [0.14, 0.35, 0.24, 0.96], [0.76, 0.35, 0.86, 0.96], [0.27, 0.35, 0.73, 0.66]] });
     this.mist = [0, 1, 2].map(i => flat("mist", [i * 1000 - 900, i * 1000 + 300], [-70, 190], -160 - i * 70, 6, { opacity: 0.3, color: i % 2 ? "#543836" : "#3d3842" }));
@@ -134,6 +136,9 @@ export class Stage {
   place(f, x, y, face, turn = 0, size = 1) { f.root.position.set(x, y, 0); f.root.scale.set(face * size, size, size); f.root.rotation.y = -turn * face; f.root.visible = true; f.updateShadows(); }
 
   // ----- Speed -----
+  // How much of the world the picture shows: w x h, with `left` more than usual on each side and `top` more above.
+  // The usual 1280x720 stays exactly where it is, so a fighter is never stretched or moved.
+  frame(w, h, left, top) { this.high = h; this.camera.setViewOffset(W, H, -left, -top, w, h); }
   resize(w, h) {
     this.size = [w, h];
     // The courtyard gives up detail first; the fighters only once that is not enough.
@@ -179,7 +184,7 @@ export class Stage {
       if (thrown && f.cast.length) { f.root.updateMatrixWorld(true); for (const c of f.cast) c.matrix.copy(f.root.matrixWorld); }
     }
     for (const b of this.blaze) { const k = Math.min(1, Math.max(0, (this.heat - b.from) * 5)); b.lit.value = k * 0.72; for (const p of b.parts) p.visible = k > 0.01; }
-    this.embers.value = 0.35 + 0.65 * this.heat; this.tall.value = this.back.height;
+    this.embers.value = 0.35 + 0.65 * this.heat; this.tall.value = this.back.height * H / (this.high || H);
     const r = this.renderer;
     shared.screen.value.set(this.back.width, this.back.height); r.setRenderTarget(this.back); r.render(this.yard, c);
     shared.screen.value.set(...this.front); r.setRenderTarget(null); r.render(this.scene, c);
