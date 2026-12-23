@@ -17,7 +17,7 @@
   const ROUND_SECONDS = 60, WINS_NEEDED = 2, MAX_ROUNDS = 5;
   const SPECIAL_COST = 50, MAX_METER = 100, MAX_GUARD = 100;
   const BOLT_DELAY = 26; // warning time before lightning lands
-  const INTRO_TICKS = 78, VERSUS_TICKS = 96, KO_SLOW_TICKS = 100, KO_TICKS = 200, SLOW_MO = 0.25;
+  const INTRO_TICKS = 78, VERSUS_TICKS = 96, ENTRANCE_TICKS = 300, KO_SLOW_TICKS = 100, KO_TICKS = 200, SLOW_MO = 0.25;
 
   // One input is a small number: each button is one bit.
   const IN = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, LIGHT: 16, HEAVY: 32, SPECIAL: 64 };
@@ -26,17 +26,22 @@
   /*
    * Moves. startup/active/recover are in frames (60 = one second).
    * rank: a move that touches the opponent can be cancelled into a higher rank,
-   *       which is how combos work: light > light > heavy > special.
+   *       which is how combos work: light > light > light > heavy > heavy > special.
    * y0/y1: how high the hitbox starts and ends above the feet.
+   * lunge: how fast the fighter drives forward, during the last `glide` frames before the strike.
    */
   const BASE = {
     l1:     { startup: 5,  active: 3, recover: 9,  dmg: 40,  stun: 15, block: 11, kb: 4,  stop: 4,  rank: 1, y0: 85,  y1: 140 },
     l2:     { startup: 6,  active: 3, recover: 11, dmg: 48,  stun: 17, block: 12, kb: 5,  stop: 5,  rank: 2, y0: 75,  y1: 145 },
+    l3:     { startup: 8,  active: 4, recover: 14, dmg: 55,  stun: 21, block: 13, kb: 5,  stop: 6,  rank: 3, y0: 60,  y1: 165, lunge: 6 },
     low:    { startup: 6,  active: 3, recover: 11, dmg: 38,  stun: 15, block: 11, kb: 4,  stop: 4,  rank: 1, y0: 5,   y1: 50 },
-    heavy:  { startup: 13, active: 4, recover: 20, dmg: 105, stun: 24, block: 17, kb: 12, stop: 11, rank: 3, y0: 40,  y1: 160, heavy: true, lunge: 5 },
-    launch: { startup: 9,  active: 5, recover: 23, dmg: 80,  stun: 30, block: 15, kb: 3,  stop: 10, rank: 3, y0: 40,  y1: 215, heavy: true, lift: 16 },
+    step:   { startup: 9,  active: 4, recover: 13, dmg: 46,  stun: 18, block: 11, kb: 4,  stop: 5,  rank: 1, y0: 65,  y1: 145, lunge: 9, glide: 7 },
+    heavy:  { startup: 13, active: 4, recover: 20, dmg: 100, stun: 26, block: 17, kb: 9,  stop: 11, rank: 4, y0: 40,  y1: 160, heavy: true, lunge: 6 },
+    heavy2: { startup: 13, active: 5, recover: 25, dmg: 88,  stun: 32, block: 18, kb: 9,  stop: 13, rank: 5, y0: 20,  y1: 210, heavy: true, lunge: 11, glide: 8, lift: 10 },
+    long:   { startup: 19, active: 5, recover: 23, dmg: 98,  stun: 26, block: 17, kb: 13, stop: 12, rank: 4, y0: 35,  y1: 165, heavy: true, lunge: 15, glide: 10 },
+    launch: { startup: 9,  active: 5, recover: 23, dmg: 80,  stun: 30, block: 15, kb: 3,  stop: 10, rank: 4, y0: 40,  y1: 215, heavy: true, lift: 16 },
     airL:   { startup: 5,  active: 7, recover: 8,  dmg: 45,  stun: 17, block: 11, kb: 4,  stop: 4,  rank: 1, y0: 5,   y1: 105, air: true },
-    airH:   { startup: 8,  active: 7, recover: 12, dmg: 88,  stun: 22, block: 16, kb: 9,  stop: 10, rank: 3, y0: -15, y1: 125, heavy: true, air: true },
+    airH:   { startup: 8,  active: 7, recover: 12, dmg: 88,  stun: 22, block: 16, kb: 9,  stop: 10, rank: 4, y0: -15, y1: 125, heavy: true, air: true },
   };
 
   // reach = how far each hitbox extends from the fighter's middle.
@@ -49,7 +54,7 @@
       sp: { startup: 9, active: 13, recover: 20, dmg: 165, stun: 34, block: 20, kb: 7, lift: 11, stop: 13, x1: 105, y0: 20, y1: 150, dash: 24 },
     },
     {
-      id: "morwen", name: "Morwen", title: "Shadow Alchemist", style: "cast", hw: 26, h: 174, hp: 920,
+      id: "morwen", name: "Morwen", title: "Shadow Alchemist", style: "cast", hw: 26, h: 174, hp: 960,
       speed: 4.6, jump: 16.5, power: 0.88, tempo: 1.1, stats: { speed: 2, power: 2, range: 5 },
       special: "Umbral Orb", specialInfo: "Dark projectile that crosses the arena",
       reach: { l1: 134, l2: 140, low: 134, heavy: 174, launch: 120, airL: 124, airH: 138 },
@@ -63,7 +68,7 @@
       sp: { startup: 21, active: 3, recover: 26, dmg: 138, stun: 36, block: 22, kb: 6, lift: 14, stop: 14, x1: 0, y0: 0, y1: 0, shot: "wave", armor: true },
     },
     {
-      id: "nyx", name: "Nyx", title: "Void Acrobat", style: "kick", hw: 22, h: 160, hp: 1000,
+      id: "nyx", name: "Nyx", title: "Void Acrobat", style: "kick", hw: 22, h: 160, hp: 960,
       speed: 7, jump: 18, power: 1.02, tempo: 0.88, stats: { speed: 5, power: 2, range: 2 },
       special: "Blink Strike", specialInfo: "Vanishes, then strikes from behind",
       reach: { l1: 108, l2: 112, low: 112, heavy: 128, launch: 100, airL: 102, airH: 112 },
@@ -91,14 +96,14 @@
       sp: { startup: 14, active: 1, recover: 24, dmg: 165, stun: 34, block: 20, kb: 3, lift: 12, stop: 14, x1: 0, y0: 0, y1: 0, shot: "bolt" },
     },
     {
-      id: "brakka", name: "Brakka", title: "Iron Ox", style: "fist", hw: 40, h: 188, hp: 1100,
-      speed: 4, jump: 15.5, power: 1.22, tempo: 1.18, stats: { speed: 2, power: 5, range: 3 },
+      id: "brakka", name: "Brakka", title: "Iron Ox", style: "fist", hw: 40, h: 188, hp: 1180,
+      speed: 4.4, jump: 15.5, power: 1.28, tempo: 1.12, stats: { speed: 2, power: 5, range: 3 },
       special: "Stampede", specialInfo: "Armored charge that shrugs off a hit",
       reach: { l1: 116, l2: 120, low: 114, heavy: 140, launch: 116, airL: 108, airH: 120 },
       sp: { startup: 16, active: 20, recover: 24, dmg: 175, stun: 36, block: 22, kb: 11, lift: 12, stop: 15, x1: 74, y0: 20, y1: 150, dash: 15, ram: true, armor: true },
     },
     {
-      id: "corvin", name: "Dr. Corvin", title: "Plague Doctor", style: "sword", hw: 26, h: 176, hp: 940,
+      id: "corvin", name: "Dr. Corvin", title: "Plague Doctor", style: "sword", hw: 26, h: 176, hp: 860,
       speed: 4.7, jump: 16.5, power: 0.92, tempo: 1.02, stats: { speed: 2, power: 2, range: 5 },
       special: "Black Miasma", specialInfo: "Leaves a poison cloud that blocks the way",
       reach: { l1: 124, l2: 128, low: 122, heavy: 152, launch: 112, airL: 114, airH: 126 },
@@ -114,6 +119,8 @@
   ];
   // Work out each fighter's final move list from the base moves and their stats.
   for (const c of CHARS) {
+    const r = c.reach; // the newer moves reach a little past the ones they grow out of
+    r.l3 = r.l2 + 8; r.step = r.l2 + 14; r.heavy2 = r.heavy + 6; r.long = r.heavy + 14;
     c.moves = {};
     for (const k in BASE) {
       const m = { ...BASE[k], x0: 0, x1: c.reach[k] };
@@ -121,7 +128,7 @@
       m.dmg = Math.round(m.dmg * c.power);
       c.moves[k] = m;
     }
-    c.moves.special = { rank: 4, heavy: true, special: true, x0: 0, ...c.sp };
+    c.moves.special = { rank: 6, heavy: true, special: true, x0: 0, ...c.sp };
   }
 
   function makeFighter(char, x, face) {
@@ -194,6 +201,14 @@
     return box(p.x - r, p.x + r, p.y - r, p.y + r);
   }
 
+  // Round one opens with the versus screen, then each fighter's entrance. roundCall is when "Round 1" is announced.
+  const roundCall = s => (s.round === 1 ? VERSUS_TICKS + ENTRANCE_TICKS * 2 : 0);
+  // Whose entrance is on, or -1
+  function entranceOf(s) {
+    const t = s.pt - VERSUS_TICKS;
+    return s.phase === "intro" && s.round === 1 && t >= 0 && t < ENTRANCE_TICKS * 2 ? Math.floor(t / ENTRANCE_TICKS) : -1;
+  }
+
   // ---- One frame ---------------------------------------------------------
 
   function step(s, inputA, inputB) {
@@ -213,8 +228,10 @@
 
     if (s.phase === "over") return events;
     if (s.phase === "intro") {
+      const pressed = s.f.some(f => f.bufT === 9), who = entranceOf(s);
       for (const f of s.f) { f.t++; f.buf = f.bufT = 0; }
-      if (s.pt >= INTRO_TICKS + (s.round === 1 ? VERSUS_TICKS : 0)) { // round one leaves time for the versus screen
+      if (who >= 0 && pressed) s.pt = VERSUS_TICKS + ENTRANCE_TICKS * (who + 1); // either player's attack button skips the entrance that is on
+      if (s.pt >= roundCall(s) + INTRO_TICKS) {
         s.phase = "fight"; s.pt = 0; }
       return events;
     }
@@ -341,8 +358,11 @@
       }
       name = "special";
     } else if (inAir(f)) name = f.buf === IN.LIGHT ? "airL" : "airH";
-    else if (f.buf === IN.LIGHT) name = current ? "l2" : input & IN.DOWN ? "low" : "l1";
-    else name = input & IN.DOWN ? "launch" : "heavy";
+    else {
+      const toward = !!(input & (f.face > 0 ? IN.RIGHT : IN.LEFT)), down = !!(input & IN.DOWN);
+      if (f.buf === IN.LIGHT) name = current ? (current.rank === 1 ? "l2" : "l3") : down ? "low" : toward ? "step" : "l1";
+      else name = current && current.rank === 4 ? "heavy2" : down ? "launch" : toward ? "long" : "heavy";
+    }
 
     const m = CHARS[f.char].moves[name];
     if (current && m.rank <= current.rank) return false;
@@ -374,7 +394,7 @@
     const active = f.t >= m.startup && f.t < m.startup + m.active;
     if (m.ram && f.contact) f.vx *= 0.7; // a charge stops when it connects
     else if (m.dash) f.vx = active ? f.face * m.dash : f.vx * 0.6;
-    else if (m.lunge) f.vx = f.t > m.startup - 5 && f.t < m.startup + 2 ? f.face * m.lunge : f.vx * 0.7;
+    else if (m.lunge) f.vx = !f.contact && f.t > m.startup - (m.glide || 5) && f.t < m.startup + 2 ? f.face * m.lunge : f.vx * 0.7;
     else if (!m.air && !m.blink && !m.rise) f.vx *= 0.7;
 
     if (m.shot && !f.fired && f.t >= m.startup) {
@@ -610,8 +630,11 @@
       if (gap > 0) gap--;
       if (f.st === "attack" && f.contact === 1 && !gap && !press && rnd < L.combo * 0.4) {
         if (f.move === "l1" || f.move === "low") tap(IN.LIGHT);
-        else if (f.move === "l2") tap(IN.HEAVY, Math.random() < 0.5 ? IN.DOWN : 0);
+        else if (f.move === "step") tap(IN.LIGHT);
+        else if (f.move === "l2") Math.random() < 0.6 ? tap(IN.LIGHT) : tap(IN.HEAVY, Math.random() < 0.5 ? IN.DOWN : 0);
+        else if (f.move === "l3") tap(IN.HEAVY, Math.random() < 0.3 ? IN.DOWN : 0);
         else if (f.move === "launch") { hold = IN.UP; wait = 6; }
+        else if ((f.move === "heavy" || f.move === "long") && Math.random() < 0.7) tap(IN.HEAVY);
         else if (f.meter >= SPECIAL_COST) tap(IN.SPECIAL);
       } else if (f.st === "jump" && !f.aired && dist < c.reach.airH && f.vy > -9 && !gap) {
         tap(Math.random() < 0.5 ? IN.HEAVY : IN.LIGHT);
@@ -634,7 +657,9 @@
             const r = Math.random();
             r < 0.5 ? tap(IN.LIGHT) : r < 0.68 ? tap(IN.LIGHT, IN.DOWN) : r < 0.86 ? tap(IN.HEAVY) : tap(IN.HEAVY, IN.DOWN);
           } else hold = Math.random() < 0.5 ? away : IN.DOWN;
-        } else if (dist < c.reach.heavy + 30 && rnd < 0.3) tap(IN.HEAVY);
+        } else if (dist < c.reach.step + 50 && rnd < L.attack * 0.55) tap(IN.LIGHT, toward);
+        else if (dist < c.reach.heavy + 30 && rnd < 0.3) tap(IN.HEAVY);
+        else if (dist > c.reach.heavy + 40 && dist < c.reach.long + 130 && rnd < L.attack * 0.4) tap(IN.HEAVY, toward);
         else {
           const r = Math.random();
           hold = r < 0.72 ? toward : r < 0.86 ? toward | IN.UP : r < 0.95 ? away : 0;
@@ -646,6 +671,6 @@
     };
   }
 
-  return { WORLD_W, IN, CHARS, SPECIAL_COST, MAX_METER, MAX_GUARD, INTRO_TICKS, VERSUS_TICKS, KO_SLOW_TICKS, BOLT_DELAY, WINS_NEEDED,
+  return { WORLD_W, IN, CHARS, SPECIAL_COST, MAX_METER, MAX_GUARD, INTRO_TICKS, VERSUS_TICKS, ENTRANCE_TICKS, roundCall, entranceOf, KO_SLOW_TICKS, BOLT_DELAY, WINS_NEEDED,
            createMatch, clone, step, hurtBoxes, hitBox, shotBox, createAI };
 });

@@ -235,7 +235,7 @@ export function solve(pose, o, out) {
 export class Fighter3D {
   constructor(char, alt, shadow) {
     const { d, body, face, rest } = models[char];
-    this.char = char; this.d = d;
+    this.char = char; this.d = d; this.blade = 0; this.lift = 0; // the angle the weapon really has, and how far off the ground the fighter is
     this.root = new THREE.Group();
     this.materials = [material(d, face, alt, false), material(d, null, alt, true)];
 
@@ -270,7 +270,11 @@ export class Fighter3D {
     this.bones[B.chest].matrix.scale(X.set(1 + 0.022 * breath, 1 + 0.006 * breath, 1 + 0.014 * breath));
     if (this.d.weapon) { // the grip sits inside the near fist
       M.copy(m[7]).multiply(GRIP.makeTranslation(1.4, -5.5 * (this.d.fem ? 0.86 : 1), 0));
-      this.bones[17].matrix.makeRotationFromEuler(TURN.set(0, 0.12, (pose[10] - pose[11]) * DEG - Math.PI, "YXZ")).setPosition(X.setFromMatrixPosition(M));
+      let a = (pose[10] - pose[11]) * DEG; a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+      const room = Math.max(-1, Math.min(1, (p[7].y + this.lift - 2) / 90)), least = Math.acos(room); // a blade swung low skims the floor instead of cutting into it
+      if (Math.abs(a) < least) a = (a < 0 ? -1 : 1) * least;
+      this.blade = a;
+      this.bones[17].matrix.makeRotationFromEuler(TURN.set(0, 0.12, a - Math.PI, "YXZ")).setPosition(X.setFromMatrixPosition(M));
     }
     if (this.cloth) this.cloth.swing(this.pose3, clock, move, this.d);
     this.clock = clock;
