@@ -1,6 +1,6 @@
 {
   "name": "red-moon-dojo",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "description": "A dark martial arts 1v1 fighting game with online play",
   "main": "server.js",
   "private": true,

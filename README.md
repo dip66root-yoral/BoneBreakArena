@@ -1,6 +1,6 @@
 # Bonebreak Arena
 
-An original dark martial arts 1v1 fighting game for the browser: ten 3D fighters, a moonlit temple courtyard and online play. Made by Dip.
+An original dark martial arts 1v1 fighting game for the browser: ten 3D fighters, a burning temple courtyard, online play, and touch controls for phones. Made by Dip.
 
 ## Run it
 
@@ -23,6 +23,7 @@ To use another port: `PORT=4000 npm start` (Mac/Linux) or `$env:PORT=4000; npm s
 
 - **Try it alone:** open http://localhost:3000 in two browser windows side by side (a hidden tab pauses). Create a room in one and join with the code in the other.
 - **Same Wi-Fi:** find your computer's local address (`ipconfig` on Windows, `ipconfig getifaddr en0` on Mac, `hostname -I` on Linux). Your friend opens `http://THAT-ADDRESS:3000`. Allow Node through the firewall if asked.
+- **On a phone:** open the same address in the phone's browser. It can play against a computer online.
 - **Over the internet:** put the folder on a host that keeps a Node server running, with `npm install` as the build command and `npm start` as the start command. The game uses the port the host provides.
 
 To feel what a slow connection is like, add `?lag=100` to the address. It delays every message by 100 ms each way.
@@ -51,13 +52,15 @@ To feel what a slow connection is like, add `?lag=100` to the address. It delays
 | Crouch and block | S | Down |
 | Light attack | F | K or numpad 1 |
 | Heavy attack | G | L or numpad 2 |
+| Throw fire | R | I or numpad 0 |
 | Special (half the meter) | H | ; or numpad 3 |
 
-Alone or online, either set works. Gamepads work too. Esc, Start on a gamepad or the button under the clock pauses, M mutes, B shows the hitboxes.
+Alone or online, either set works. Gamepads work too (the triggers throw fire). Esc, Start on a gamepad or the button under the clock pauses, M mutes, B shows the hitboxes.
 
 Online, a pause stops the fight for both players. Each has two pauses in a match, and a pause ends by itself after 30 seconds.
 
-- Full combo: light, light, light, heavy, heavy. Special also works after the first heavy
+- Throw fire: hits from right across the arena, costs no meter, but the hands need about two seconds to heat up again (the flame beside your portrait fills up)
+- Full combo: light, light, light, heavy, heavy. Fire or a special also works after the first heavy
 - Long attack: forward + heavy
 - Stepping strike: forward + light
 - Dodge: tap back twice. Hits miss you for the first moment of it
@@ -67,6 +70,10 @@ Online, a pause stops the fight for both players. Each has two pauses in a match
 - Launcher: down + heavy, then jump and hit them in the air
 - Blocking too much breaks your guard
 
+### On a phone or tablet
+
+A stick appears under your left thumb: slide to move, up to jump, down to crouch and block. Light, Heavy, Fire, Special, Jump, Block and Dodge are buttons under your right thumb. Combos and "forward + heavy" work the same way. Hold the phone sideways; if its screen is locked upright, the game turns itself.
+
 ## Where things are
 
 | File | What it does |
@@ -75,6 +82,8 @@ Online, a pause stops the fight for both players. Each has two pauses in a match
 | `public/sim.js` | The rules: fighters, moves, damage, rounds, computer opponent. Shared by the browser and the server |
 | `public/moves.js` | How every attack looks: wind-up, hit and follow-through, and which fighter uses which |
 | `public/acting.js` | Everything that is not an attack: dodges, hit reactions, falls, getting up, idle habits and win poses |
+| `public/fire.js`, `public/fire/` | Every flame in the fights and menus, and the pictures it is made of (burned ahead of time by `tools/fire.mjs`) |
+| `public/touch.js` | The stick and buttons on phones and tablets |
 | `public/entrances.js` | The five-second entrance of each fighter |
 | `public/fighters.js` | Loads the fighter models, colors them and moves them |
 | `public/stage.js` | The 3D courtyard, the camera and the automatic graphics quality |
@@ -90,6 +99,6 @@ Online, a pause stops the fight for both players. Each has two pauses in a match
 
 ## If it runs slowly
 
-The game lowers its 3D detail by itself until it is smooth. You can also pick **Graphics: Low** in the main menu or the pause menu. Press **P** to see the speed and which graphics chip the browser is using. If that says "SwiftShader" or "Basic Render", the browser is not using your graphics chip: in Chrome, turn on Settings > System > "Use graphics acceleration when available" and restart it.
+The game lowers its 3D detail by itself until it is smooth. You can also pick **Graphics: Low** in the main menu or the pause menu. On the opening screen and in the menu, two fighters controlled by the computer fight behind the buttons. Press **P** to see the speed and which graphics chip the browser is using. If that says "SwiftShader" or "Basic Render", the browser is not using your graphics chip: in Chrome, turn on Settings > System > "Use graphics acceleration when available" and restart it.
 
 To tune the fighters, edit `CHARS` and `BASE` at the top of `public/sim.js`, then restart the server.

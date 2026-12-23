@@ -12,6 +12,7 @@ import { Fighter3D, load, image, isLoaded, options, shared, VIGNETTE } from "./f
 
 const W = 1280, H = 720, FOV = 32, NEAR_SCALE = H / 2 / Math.tan(FOV / 2 * Math.PI / 180), GROUND = 610;
 const FIRES = [[250, -215], [1350, -215], [-150, -330], [1750, -330]];
+const BLAZE = [[330, -300, 0.05], [455, -330, 0.5], [575, -345, 0.75], [690, -350, 0.35], [910, -350, 0.6], [1025, -345, 0.3], [1145, -330, 0.8], [1270, -300, 0.15], [-330, -300, 0.4], [1930, -300, 0.45]]; // fires along the steps: x, z, and how hot the fight must be before each one is lit
 const BANNERS = [[-40, -380], [180, -520], [1420, -520], [1640, -380]];
 export const remembered = () => { try { return localStorage.getItem("graphics"); } catch { return null; } }; // storage can be switched off
 const PAUSE = 250; // a gap longer than this between pictures means the tab was hidden or loading
@@ -25,7 +26,7 @@ function patches(w, h, list) {
 
 export class Stage {
   constructor(canvas) {
-    this.canvas = canvas; this.count = 0; this.tint = { value: new THREE.Color(1, 1, 1) }; this.time = { value: 0 };
+    this.canvas = canvas; this.count = 0; this.tint = { value: new THREE.Color(1, 1, 1) }; this.time = { value: 0 }; this.heat = 0.6;
     const r = (this.renderer = this.open(canvas));
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.18; r.info.autoReset = true;
     // Drawing in software (no graphics card available to the browser) needs the lightest settings from the start.
@@ -99,16 +100,33 @@ export class Stage {
     flat("gate", [40, 1560], [-60, 700], -400, 5, { parts: [[0, 0, 1, 0.35], [0.14, 0.35, 0.24, 0.96], [0.76, 0.35, 0.86, 0.96], [0.27, 0.35, 0.73, 0.66]] });
     this.mist = [0, 1, 2].map(i => flat("mist", [i * 1000 - 900, i * 1000 + 300], [-70, 190], -160 - i * 70, 6, { opacity: 0.3, color: i % 2 ? "#543836" : "#3d3842" }));
     for (const [x, z] of FIRES) flat("bowl", [x - 100, x + 100], [-40, 160], z, 7);
-    const flame = seed => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { ...shared, t: this.time, tint: this.tint, seed: { value: seed } },
+    // Fire is played back from a sheet of 24 pictures, 6 across and 4 down (see tools/fire.mjs), melting from one into the next
+    const sheet = new THREE.Texture(); image("fire/flame.webp").then(i => { sheet.image = i; sheet.needsUpdate = true; }).catch(() => {}); sheet.generateMipmaps = false; sheet.minFilter = THREE.LinearFilter;
+    const flame = (seed, lit) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { ...shared, fire: { value: sheet }, t: this.time, tint: this.tint, seed: { value: seed }, lit },
       vertexShader: "varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
-      fragmentShader: `precision highp sampler3D; varying vec2 u; uniform float t,seed; uniform vec3 tint; uniform sampler3D noise; ${VIGNETTE}
-        void main(){ vec2 p=vec2(u.x*2.-1.,u.y); float w=texture(noise,vec3(p.x*.3+seed,p.y*.42-t*.32,seed)).r*1.5-.25;
-          float body=1.-abs(p.x+(w-.5)*.75*p.y)/(.62*(1.-p.y*.72)); float f=smoothstep(0.,.55,body*(1.15-p.y)-(w*.95*p.y))*smoothstep(0.,.08,p.y);
-          gl_FragColor=vec4(corners(mix(vec3(.95,.12,.02),vec3(1.,.62,.22),smoothstep(.25,.95,f)))*f*tint*1.1,1.);
-          gl_FragColor=sRGBTransferOETF(gl_FragColor);
-        }` });
-    FIRES.forEach(([x, z], i) => { const f = new THREE.Mesh(new THREE.PlaneGeometry(120, 170), flame(i * 0.37 + 0.1)); f.position.set(x, 200, z); f.renderOrder = 7.5; group.add(f); });
-    group.traverse(o => { o.frustumCulled = true; });
+      fragmentShader: `varying vec2 u; uniform float t,seed,lit; uniform vec3 tint; uniform sampler2D fire; ${VIGNETTE}
+        vec3 at(float n){ n=mod(n,24.); vec4 c=texture2D(fire,vec2((mod(n,6.)+u.x)/6.,1.-(floor(n/6.)+1.-u.y)/4.)); return c.rgb*c.a; }
+        void main(){ float n=t*21.+seed*24.; vec3 c=mix(at(floor(n)),at(floor(n)+1.),fract(n)); gl_FragColor=vec4(corners(c)*pow(max(tint,vec3(0.)),vec3(.45))*lit,1.); }` });
+    // The light it throws on the stones, never quite still
+    const light = (seed, lit) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { ...shared, t: this.time, tint: this.tint, seed: { value: seed * 40 }, lit },
+      vertexShader: "varying vec2 u; void main(){ u=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
+      fragmentShader: `varying vec2 u; uniform float t,seed,lit; uniform vec3 tint; ${VIGNETTE}
+        void main(){ float k=max(0.,1.-length(u)); k*=k*(.75+.15*sin(t*11.+seed)+.1*sin(t*23.+seed*2.)); gl_FragColor=vec4(corners(vec3(1.,.33,.08)*k*.55)*pow(max(tint,vec3(0.)),vec3(.45))*lit,1.); }` });
+    const burn = (x, y, z, size, seed, lit, order) => {
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(size, size * 1.5), flame(seed, lit)); f.position.set(x, y + size * 0.69, z); f.renderOrder = order + 0.2;
+      const g = new THREE.Mesh(new THREE.PlaneGeometry(size * 3.4, size * 1.7), light(seed, lit)); g.position.set(x, y + size * 0.35, z); g.renderOrder = order; group.add(f, g); return [f, g];
+    };
+    FIRES.forEach(([x, z], i) => burn(x, 128, z, 230, i * 0.37 + 0.1, { value: 1 }, 7.3));
+    this.blaze = BLAZE.map(([x, z, from], i) => { const lit = { value: 0 }; return { from, lit, parts: burn(x, 2, z, 120 + (i * 53) % 60, i * 0.29, lit, 6.5) }; });
+    // Embers drifting up through the whole courtyard
+    const N = this.software ? 40 : 130, seeds = new Float32Array(N * 3).map(() => Math.random()), dots = new THREE.BufferGeometry(); dots.setAttribute("position", new THREE.BufferAttribute(seeds, 3));
+    this.embers = { value: 1 };
+    const drift = new THREE.Points(dots, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { t: this.time, tint: this.tint, much: this.embers, tall: (this.tall = { value: 720 }) },
+      vertexShader: `uniform float t,much,tall; varying float a; void main(){ vec3 s=position; float life=fract(t*(.05+.07*s.y)+s.z*7.); vec3 p=vec3(-300.+2200.*s.x+sin(t*(.6+s.y)+s.z*40.)*40., life*760., -420.+s.z*560.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); a=smoothstep(0.,.1,life)*(1.-life)*step(s.y,much)*(.6+.4*sin(t*9.+s.x*90.)); gl_PointSize=(1.4+3.4*s.y*s.y)*tall/300.*1400./gl_Position.w; }`,
+      fragmentShader: "varying float a; uniform vec3 tint; void main(){ float k=max(0.,1.-length(gl_PointCoord*2.-1.)); gl_FragColor=vec4(vec3(1.,.45,.12)*k*a*1.6*tint,1.); }" }));
+    drift.frustumCulled = false; drift.renderOrder = 8; group.add(drift); this.drift = drift;
+    group.traverse(o => { o.frustumCulled = o !== drift; });
     return group;
   }
 
@@ -160,6 +178,8 @@ export class Stage {
       f.finish();
       if (thrown && f.cast.length) { f.root.updateMatrixWorld(true); for (const c of f.cast) c.matrix.copy(f.root.matrixWorld); }
     }
+    for (const b of this.blaze) { const k = Math.min(1, Math.max(0, (this.heat - b.from) * 5)); b.lit.value = k * 0.72; for (const p of b.parts) p.visible = k > 0.01; }
+    this.embers.value = 0.35 + 0.65 * this.heat; this.tall.value = this.back.height;
     const r = this.renderer;
     shared.screen.value.set(this.back.width, this.back.height); r.setRenderTarget(this.back); r.render(this.yard, c);
     shared.screen.value.set(...this.front); r.setRenderTarget(null); r.render(this.scene, c);

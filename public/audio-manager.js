@@ -15,11 +15,11 @@
   const LEVEL = {
     slap: 3.6, slap2: 3.6, thump: 1.2, crunch: 3, wood: 3, whoosh: 0.12, huff: 0.18, breakguard: 1.1, land: 0.35,
     jinzoCall: 0.22, jinzoStrike: 0.6, morwenCall: 0.45, morwenStrike: 0.75, magnarrCall: 0.45, magnarrStrike: 1, nyxCall: 0.3, nyxStrike: 0.65, skadeCall: 0.25, skadeStrike: 0.6, motleyCall: 0.5, motleyStrike: 0.45,
-    adisaCall: 0.75, adisaStrike: 0.35, brakkaCall: 0.7, brakkaStrike: 1.05, corvinCall: 0.45, corvinStrike: 0.5, suriCall: 0.35, suriStrike: 0.85, freeze: 0.55, thunder: 1, boom: 1,
+    adisaCall: 0.75, adisaStrike: 0.35, brakkaCall: 0.7, brakkaStrike: 1.05, corvinCall: 0.45, corvinStrike: 0.5, suriCall: 0.35, suriStrike: 0.85, freeze: 0.55, thunder: 1, boom: 1, fireball: 0.75,
     tick: 0.14, click: 1, back: 0.9, gong: 0.55, drums: 0.6, fight: 0.7, versus: 0.8, confirm: 0.85, sting: 0.6, drop: 0.9, ko: 1.9, kocall: 1.1,
   };
   // How much of each sound is heard in the temple's echo. Light hits, blocks and swings stay dry and tight.
-  const ECHO = { thump: 0.05, crunch: 0.12, breakguard: 0.2, gong: 0.35, drums: 0.3, versus: 0.35, fight: 0.3, sting: 0.3, confirm: 0.2, drop: 0.5, ko: 0.35, kocall: 0.4, thunder: 0.35, boom: 0.3, slap: 0, slap2: 0, wood: 0, whoosh: 0, huff: 0, land: 0, tick: 0, click: 0.05, back: 0.05 }, SPECIAL_ECHO = 0.2;
+  const ECHO = { thump: 0.05, crunch: 0.12, breakguard: 0.2, gong: 0.35, drums: 0.3, versus: 0.35, fight: 0.3, sting: 0.3, confirm: 0.2, drop: 0.5, ko: 0.35, kocall: 0.4, thunder: 0.35, boom: 0.3, fireball: 0.15, slap: 0, slap2: 0, wood: 0, whoosh: 0, huff: 0, land: 0, tick: 0, click: 0.05, back: 0.05 }, SPECIAL_ECHO = 0.2;
 
   // The background music: two recordings that run side by side, and how loud each is in the menus and under a fight.
   // tools/music.mjs makes them. `pad` is the bit before and after the part that repeats, `length` the part itself.
@@ -27,13 +27,15 @@
 
   class AudioManager {
     constructor() {
-      this.ctx = null; this.kept = {}; this.last = {}; this.live = new Set(); this.played = []; this.mood = "menu"; this.songs = null; this.tries = 0;
+      this.ctx = null; this.kept = {}; this.last = {}; this.live = new Set(); this.played = []; this.mood = "menu"; this.songs = null; this.tries = 0; this.pressed = false; this.quiet = false;
       try { this.muted = localStorage.getItem("sound") === "off"; } catch { this.muted = false; } // storage can be switched off
     }
 
-    // Browsers only allow sound after a click or a key, so this is called on every one of them.
-    wake() {
-      if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); this.startMusic(); return; }
+    // Browsers only allow sound after a click or a key, so this is called on every one of them (pressed: true), and once
+    // at the very start: then everything is ready, and the music begins in the instant sound is allowed.
+    wake(pressed) {
+      if (pressed) this.pressed = true;
+      if (this.ctx) { if (this.ctx.state !== "running" && pressed) this.ctx.resume(); this.startMusic(); return; }
       const C = root.AudioContext || root.webkitAudioContext; if (!C) return;
       try { this.connect(new C()); } catch { this.ctx = null; return; }
       this.prepare(); this.startMusic();
@@ -84,7 +86,7 @@
      * delay and gap are in seconds; the same sound is not started twice within `gap`.
      */
     play(name, { rate = 1, volume = 1, pan = 0, vary = 0.05, delay = 0, gap = 0.035, to = this.cues } = {}) {
-      const { ctx } = this; if (!ctx || this.muted) return;
+      const { ctx } = this; if (!ctx || this.muted || this.quiet || !this.pressed && ctx.state !== "running") return; // quiet: the show fight behind the menu
       const at = ctx.currentTime + delay; if (Math.abs(at - (this.last[name] ?? -9)) < gap) return; this.last[name] = at;
       if (this.live.size >= MOST) this.stop(this.live.values().next().value);
       const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;

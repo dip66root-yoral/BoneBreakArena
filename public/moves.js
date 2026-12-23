@@ -102,6 +102,12 @@ const TECH = {
   aircut: { limb: "w", wind: { lean: -4, yaw: 60, n: [140, 196], f: [40, 110], w: 226, ...TUCK }, hit: { lean: 28, yaw: -20, n: [66, 68], f: [10, 60], w: 62, ...TRAIL }, past: { lean: 34, yaw: -44, n: [10, 10], f: [-10, 50], w: -6, ...TRAIL } },
   aircleave: { limb: "w", wind: { lean: -28, head: -8, yaw: 20, n: [190, 220], f: [176, 214], w: 262, ...TUCK }, hit: { lean: 44, yaw: -10, n: [56, 52], f: [50, 58], w: 48, ...TRAIL }, past: { lean: 58, yaw: -14, n: [14, 0], f: [10, 6], w: -14, ...TRAIL } },
 
+  // ----- Throwing fire -----
+  throwfire: { limb: "n", wind: { lean: -18, head: -6, yaw: 70, n: [-30, 58], f: [70, 96], ...BACK }, hit: { lean: 28, yaw: -26, n: [94, 92], f: [-30, 30], ...LUNGE }, past: { lean: 34, yaw: -34, n: [88, 84], f: [-46, 20], ...LUNGE } },
+  spitfire: { limb: "f", wind: { lean: 16, yaw: -50, n: [40, 120], f: [10, 120], turn: -80, ...BACK }, hit: { lean: 20, yaw: 44, n: [-50, 0], f: [96, 94], turn: 0, ...LUNGE }, past: { lean: 26, yaw: 52, n: [-60, -10], f: [90, 86], ...LUNGE } },
+  heave: { limb: "n", wind: { lean: -20, head: -14, yaw: 20, n: [170, 206], f: [160, 200], out: 24, ...BACK }, hit: { lean: 40, yaw: 4, n: [86, 78], f: [80, 74], out: 10, ...DEEP }, past: { lean: 46, yaw: 4, n: [66, 54], f: [60, 50], out: 10, ...DEEP } },
+  swordfire: { limb: "w", wind: { lean: -10, yaw: 60, n: [-20, 60], f: [50, 90], w: -60, ...BACK }, hit: { lean: 26, yaw: -20, n: [92, 96], f: [-40, 10], w: 96, ...LUNGE }, past: { lean: 30, yaw: -30, n: [120, 134], f: [-50, 0], w: 140, ...LUNGE } },
+
   // ----- Special moves -----
   slashdash: { limb: "w", wind: { lean: 40, head: -18, yaw: -50, n: [34, 136], f: [18, 74], w: -70, ...SINK }, hit: { lean: 44, head: -22, yaw: 0, n: [88, 90], f: [-60, -50], w: 90, N: [-0.84, 0.16], F: 0.6, h: 0.6 }, past: { lean: 30, head: -10, yaw: 84, n: [72, 50], f: [-60, -10], w: 30, out: 50, N: [-0.8, 0.14], F: 0.6, h: 0.62 } },
   hurl: { limb: "n", wind: { lean: -14, head: -10, yaw: 58, n: [150, 178], f: [128, 170], out: 26, ...BACK }, hit: { lean: 26, yaw: -4, n: [92, 90], f: [82, 88], ...DEEP }, past: { lean: 30, yaw: -10, n: [84, 82], f: [76, 80], ...DEEP } },
@@ -115,20 +121,20 @@ const TECH = {
   pyre: { limb: "n", wind: { lean: 36, head: -16, yaw: 30, n: [16, 60], f: [26, 70], ...SINK, out: 30 }, hit: { lean: -8, head: -12, yaw: 20, n: [166, 176], f: [152, 172], out: 40, N: { a: [66, -40] }, F: { a: [0, -14] } }, past: { lean: -4, head: -10, yaw: 20, n: [150, 170], f: [140, 164], out: 56, N: { a: [50, -40] }, F: { a: [0, -20] } } },
 };
 
-// Which techniques each fighter uses for each attack: l1 l2 l3 step low heavy heavy2 launch long airL airH special.
+// Which techniques each fighter uses for each attack: l1 l2 l3 step low heavy heavy2 launch long airL airH special fire.
 // Where there are two, they take turns, so the same button does not always look the same.
 const FORMS = [
-  "cut/halfmoon rise/snap draw/pommel thrust/reverse lowcut/lowkick overhead/skewer spincut/reverse riser dashcut/leapcut aircut aircleave slashdash",        // Jinzo: one clean blade line after another
-  "claw/slap palms/chop whirl/drag palms/claw lowblow/lowkick drag/club burst/whirl uplift/palmrise glide/superman airpunch airsmash hurl",                // Morwen: open hands, floats more than steps
-  "bodyhook/chop hook/club headbutt/elbow shoulder/cross lowblow/stomp hammer/overhand clap/club uppercut/uplift leapsmash/bodyslam airpunch airsmash quake", // Magnarr: a rockfall
-  "snap/jab round/heelhook high/kneeup side/snap sweep/lowspin spinkick/axe tornado/heelhook flash/highsnap flykick/risekick airkick/airaxe airwheel blink",  // Nyx: never the right way up
-  "thrust/cut draw/snap cut/reverse thrust/pommel lowcut/lowkick spincut/skewer overhead/halfmoon riser leapcut/farthrust aircut aircleave breath",         // Skade: a hunter's spear work with a sword
-  "slap/jab snap/stomp round/heelhook knee/snap sweep/lowspin wheel/clap axe/tornado highsnap/flash dropkick/risekick airkick/airpunch airaxe/airwheel lob",  // Motley: a tumbler
-  "jab/chop cross/bodyhook hook/kneeup elbow/kneeup lowblow/lowkick drums/overhand backfist/club uppercut/palmrise superman/flykick airpunch airsmash summon", // Adisa: boxing in drum time
-  "jab/chop elbow/bodyhook headbutt/hook shoulder/stomp lowblow/lowkick overhand/club hammer/clap toss/uppercut gore/bodyslam airpunch airsmash charge",      // Brakka: horns and shoulders
-  "thrust/snap cut/pommel snap/rise thrust/reverse lowcut/lowkick draw/halfmoon spincut/overhead riser farthrust/dashcut aircut aircleave scatter",          // Dr. Corvin: fences with a cane
-  "claw/backfist crescent/palms round/kneeup knee/crescent sweep/lowspin tornado/axe spinkick/whirl flash/highsnap flykick/glide airkick airwheel/airaxe pyre", // Suri: a dance with fire
-].map(line => Object.fromEntries("l1 l2 l3 step low heavy heavy2 launch long airL airH special".split(" ").map((k, i) => [k, line.split(" ")[i].split("/")])));
+  "cut/halfmoon rise/snap draw/pommel thrust/reverse lowcut/lowkick overhead/skewer spincut/reverse riser dashcut/leapcut aircut aircleave slashdash swordfire",        // Jinzo: one clean blade line after another
+  "claw/slap palms/chop whirl/drag palms/claw lowblow/lowkick drag/club burst/whirl uplift/palmrise glide/superman airpunch airsmash hurl throwfire",                // Morwen: open hands, floats more than steps
+  "bodyhook/chop hook/club headbutt/elbow shoulder/cross lowblow/stomp hammer/overhand clap/club uppercut/uplift leapsmash/bodyslam airpunch airsmash quake heave", // Magnarr: a rockfall
+  "snap/jab round/heelhook high/kneeup side/snap sweep/lowspin spinkick/axe tornado/heelhook flash/highsnap flykick/risekick airkick/airaxe airwheel blink spitfire",  // Nyx: never the right way up
+  "thrust/cut draw/snap cut/reverse thrust/pommel lowcut/lowkick spincut/skewer overhead/halfmoon riser leapcut/farthrust aircut aircleave breath swordfire",         // Skade: a hunter's spear work with a sword
+  "slap/jab snap/stomp round/heelhook knee/snap sweep/lowspin wheel/clap axe/tornado highsnap/flash dropkick/risekick airkick/airpunch airaxe/airwheel lob throwfire/spitfire",  // Motley: a tumbler
+  "jab/chop cross/bodyhook hook/kneeup elbow/kneeup lowblow/lowkick drums/overhand backfist/club uppercut/palmrise superman/flykick airpunch airsmash summon throwfire", // Adisa: boxing in drum time
+  "jab/chop elbow/bodyhook headbutt/hook shoulder/stomp lowblow/lowkick overhand/club hammer/clap toss/uppercut gore/bodyslam airpunch airsmash charge heave",      // Brakka: horns and shoulders
+  "thrust/snap cut/pommel snap/rise thrust/reverse lowcut/lowkick draw/halfmoon spincut/overhead riser farthrust/dashcut aircut aircleave scatter swordfire",          // Dr. Corvin: fences with a cane
+  "claw/backfist crescent/palms round/kneeup knee/crescent sweep/lowspin tornado/axe spinkick/whirl flash/highsnap flykick/glide airkick airwheel/airaxe pyre spitfire/throwfire", // Suri: a dance with fire
+].map(line => Object.fromEntries("l1 l2 l3 step low heavy heavy2 launch long airL airH special fire".split(" ").map((k, i) => [k, line.split(" ")[i].split("/")])));
 
 // ===== Turning the descriptions into angles =====
 

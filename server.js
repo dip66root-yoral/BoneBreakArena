@@ -152,7 +152,7 @@ io.on("connection", socket => {
     const room = socket.data.room;
     if (!room || room.phase !== "fight" || !msg || msg.m !== room.match) return;
     const { f: frame, b: bits } = msg;
-    if (!Number.isInteger(frame) || !Number.isInteger(bits) || bits < 0 || bits > 127) return;
+    if (!Number.isInteger(frame) || !Number.isInteger(bits) || bits < 0 || bits > 255) return;
     const now = room.state.frame, input = room.inputs[socket.data.slot];
     if (frame > now + MAX_INPUTS_AHEAD) return;
     if (frame >= input.newest) input.newest = frame;

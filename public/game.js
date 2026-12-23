@@ -37,7 +37,11 @@ const world3d = new Stage($("world"));
 
 let hudKey = ""; // what the display layer shows now; it is only drawn again when this changes
 function fit() {
-  const scale = Math.min(innerWidth / W, innerHeight / H);
+  // A phone held upright gets the whole game turned a quarter, so it always plays the long way
+  const turned = (thumbs.turned = thumbs.on && innerHeight > innerWidth), wide = turned ? innerHeight : innerWidth, high = turned ? innerWidth : innerHeight, app = $("app");
+  document.body.classList.toggle("turned", turned);
+  app.style.width = `${wide}px`; app.style.height = `${high}px`; app.style.transform = turned ? `translateX(${innerWidth}px) rotate(90deg)` : "";
+  const scale = Math.min(wide / W, high / H);
   stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
   const sharp = clamp(scale * (devicePixelRatio || 1), 0.6, 1.5), soft = Math.min(sharp, world3d.mode === "low" || world3d.quality < 0.8 ? 0.75 : 1.25);
   canvas.width = Math.round(W * soft); canvas.height = Math.round(H * soft);
@@ -46,14 +50,15 @@ function fit() {
 }
 let fitting = 0;
 addEventListener("resize", () => { clearTimeout(fitting); fitting = setTimeout(fit, 80); });
+thumbs.start(params.has("touch"));
 try { world3d.mode = localStorage.getItem("graphics") || "auto"; } catch { /* storage is switched off */ }
 fit(); world3d.setMode(world3d.mode);
 
 // ===== 2. Input =============================================================
 
 const KEYS = [
-  { LEFT: ["KeyA"], RIGHT: ["KeyD"], UP: ["KeyW"], DOWN: ["KeyS"], LIGHT: ["KeyF"], HEAVY: ["KeyG"], SPECIAL: ["KeyH"] },
-  { LEFT: ["ArrowLeft"], RIGHT: ["ArrowRight"], UP: ["ArrowUp"], DOWN: ["ArrowDown"], LIGHT: ["KeyK", "Numpad1"], HEAVY: ["KeyL", "Numpad2"], SPECIAL: ["Semicolon", "Numpad3"] },
+  { LEFT: ["KeyA"], RIGHT: ["KeyD"], UP: ["KeyW"], DOWN: ["KeyS"], LIGHT: ["KeyF"], HEAVY: ["KeyG"], SPECIAL: ["KeyH"], FIRE: ["KeyR"] },
+  { LEFT: ["ArrowLeft"], RIGHT: ["ArrowRight"], UP: ["ArrowUp"], DOWN: ["ArrowDown"], LIGHT: ["KeyK", "Numpad1"], HEAVY: ["KeyL", "Numpad2"], SPECIAL: ["Semicolon", "Numpad3"], FIRE: ["KeyI", "Numpad0"] },
 ];
 const held = new Set();   // keys down right now
 const tapped = new Set(); // keys pressed since the last tick, so very quick taps still count
@@ -79,7 +84,7 @@ function readPad(index) {
   const on = i => p.buttons[i] && p.buttons[i].pressed, [x = 0, y = 0] = p.axes;
   return (x < -0.45 || on(14) ? IN.LEFT : 0) | (x > 0.45 || on(15) ? IN.RIGHT : 0) |
          (y < -0.55 || on(12) || on(0) ? IN.UP : 0) | (y > 0.5 || on(13) || on(4) ? IN.DOWN : 0) |
-         (on(2) ? IN.LIGHT : 0) | (on(3) ? IN.HEAVY : 0) | (on(1) || on(5) ? IN.SPECIAL : 0);
+         (on(2) ? IN.LIGHT : 0) | (on(3) ? IN.HEAVY : 0) | (on(1) || on(5) ? IN.SPECIAL : 0) | (on(6) || on(7) ? IN.FIRE : 0);
 }
 
 // Start on a gamepad pauses, and goes on again
@@ -90,7 +95,7 @@ function readStart() {
   startHeld = now;
 }
 
-const readSolo = () => readKeys(0) | readKeys(1) | readPad(0);
+const readSolo = () => readKeys(0) | readKeys(1) | readPad(0) | thumbs.read(game.s.f[game.me || 0].face);
 const readPlayer = i => readKeys(i) | readPad(i);
 
 // ===== 3. Sound =============================================================
@@ -99,9 +104,9 @@ const readPlayer = i => readKeys(i) | readPad(i);
 const audio = new AudioManager(), announcer = new Announcer(audio);
 const speakAnnouncer = (text, options) => announcer.speak(text, options); // for example speakAnnouncer("Round 1", { dramatic: true })
 const THROAT = [0.95, 1.12, 0.64, 1.22, 1.06, 1.16, 0.88, 0.74, 0.84, 1.1]; // how deep each fighter's voice is: below 1 is deeper
-const wakeSound = () => { const first = !audio.ctx; audio.wake(); if (first && audio.ctx) announcer.prepare(); };
-addEventListener("pointerdown", wakeSound, true);
-addEventListener("keydown", wakeSound, true);
+const wakeSound = e => { const first = !audio.ctx; audio.wake(!!e); if (first && audio.ctx) announcer.prepare(); };
+for (const name of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) addEventListener(name, wakeSound, true); // phones only count lifting the finger
+wakeSound(); // Browsers that know the game let the music start by itself. Everywhere else it is loaded now and starts with the first touch.
 const sideOf = x => (x - cam.x) / 640;
 const play = (name, x) => audio.play(name, { pan: x === undefined ? 0 : sideOf(x), to: audio.fight });
 // Who is making the sound: where they stand and how deep their voice is
@@ -117,7 +122,7 @@ function hearRushes(s) {
 
 // ===== 4. Effects ===========================================================
 
-let bits = [], popups = [], lights = [], shake = 0;
+let bits = [], popups = [], lights = [], blasts = [], patches = [], shake = 0;
 
 // Soft round glow, drawn once per color and then reused.
 const glowCache = {};
@@ -156,7 +161,11 @@ function dust(x, n, spread) {
 function ring(x, y, size, color, flat) { addBit(flat ? "flatring" : "ring", x, y, 0, 0, 18, size, color); }
 function flash(x, y, r, color, life = 16) { lights.push({ x, y, r, color, life, max: life }); }
 function popup(x, y, text, size, color) { popups.push({ x: x + rand(-14, 14), y, text, size, color, life: 48 }); }
-function clearEffects() { bits = []; popups = []; lights = []; shake = 0; }
+// Fire from fire.js: a ball of it going off, and flames that stay on the floor for a while
+const lavish = () => world3d.quality >= 0.5 && !world3d.software; // slower machines get fewer flames
+function blast(x, y, size, char = -1, life = 26) { if (blasts.length < 14) blasts.push({ x, y, size, char, life, max: life, turn: rand(0, TAU) }); }
+function scorch(x, size, char = -1, life = 80) { if (patches.length < (lavish() ? 22 : 9)) patches.push({ x: clamp(x, 20, Sim.WORLD_W - 20), size, char, life, max: life, seed: Math.floor(rand(0, 60)) }); }
+function clearEffects() { bits = []; popups = []; lights = []; blasts = []; patches = []; shake = 0; }
 
 function updateEffects() {
   for (const b of bits) {
@@ -171,6 +180,10 @@ function updateEffects() {
   bits = bits.filter(b => b.life > 0);
   for (const p of popups) { p.life--; p.y -= p.life > 38 ? 1.8 : 0.35; }
   popups = popups.filter(p => p.life > 0);
+  for (const b of blasts) b.life--;
+  blasts = blasts.filter(b => b.life > 0);
+  for (const p of patches) p.life--;
+  patches = patches.filter(p => p.life > 0);
   for (const l of lights) l.life--;
   lights = lights.filter(l => l.life > 0);
   shake *= 0.86;
@@ -203,6 +216,18 @@ function drawBits() {
   ctx.globalCompositeOperation = "source-over";
 }
 
+function drawBlasts() {
+  ctx.globalCompositeOperation = "lighter";
+  for (const b of blasts) { const t = 1 - b.life / b.max; glow(b.x, b.y, b.size * 1.5, OWN_FIRE[b.char] ? OWN_FIRE[b.char][1] : "#ff7a22", (1 - t) * 0.55); burst(ctx, b.x, b.y, b.size, t, { char: b.char, turn: b.turn }); }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+}
+function drawPatches() {
+  if (!patches.length) return;
+  ctx.globalCompositeOperation = "lighter";
+  for (const p of patches) { const k = Math.min(1, (p.max - p.life) / 6, p.life / 26); glow(p.x, 0, p.size * 2.2, OWN_FIRE[p.char] ? OWN_FIRE[p.char][1] : "#ff6a1c", 0.5 * k, 0.25); flame(ctx, p.x, 6, p.size, { char: p.char, seed: p.seed, time: clock, tall: 0.5 + 0.5 * k, alpha: k }); }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+}
+
 function drawPopups() {
   ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
   for (const p of popups) {
@@ -223,6 +248,8 @@ function overhead(i) {
   const j = views[i].joints, c = game.s.f[i].char;
   return game.s.f[i].y + Math.min(-70, j ? j.head.y - 30 : -190) - (c === 4 || c === 7 ? 28 : c === 3 || c === 5 ? 24 : 14); // room for antlers, horns, ears and bells
 }
+
+const fireColor = char => (OWN_FIRE[char] ? OWN_FIRE[char][1] : "#ff7a22");
 
 // Turns something that happened in the simulation into sound and light.
 function showEvent(e) {
@@ -247,6 +274,9 @@ function showEvent(e) {
     const hurt = game.s.f[1 - e.i], above = overhead(1 - e.i); // numbers sit above the head, clear of both bodies
     popup(hurt.x, above, String(e.dmg), e.heavy ? 30 : 22, e.heavy ? "#ffd9a0" : BONE);
     if (game.s.f[1 - e.i].st === "frozen") { play("freeze", e.x); popup(hurt.x, above - 34, "Frozen", 30, "#bfeaff"); frost(e.x, 40); }
+    if (e.burn) { play("boom", e.x); blast(e.x, e.y, 105, e.char); views[1 - e.i].burning = 80; views[1 - e.i].burnt = e.char; for (let i = 0; i < 3; i++) scorch(hurt.x + rand(-60, 60), rand(20, 34), e.char, 70); }
+    else if (e.heavy) blast(e.x, e.y, e.special ? 125 : 66, e.char, e.special ? 28 : 18);
+    if (thumbs.on && !audio.quiet && navigator.vibrate && e.heavy) navigator.vibrate(e.special ? 45 : 22);
     if (e.counter) popup(hurt.x, above - 32, "Counter", 24, "#ff9a6b");
     if (e.armored) popup(hurt.x, above - 32, "Armored", 24, "#ffb066");
     const hit = views[1 - e.i], by = f.st === "attack" ? techniqueOf(f.char, f.move, IDLE[f.char], views[e.i].body.d, f.seq).name : "";
@@ -257,28 +287,32 @@ function showEvent(e) {
     audio.block({ heavy: e.heavy || e.special, pan: sideOf(e.x) });
     sparks(e.x, e.y, -e.dir, 7, 8, "#d9d2c4");
     ring(e.x, e.y, e.heavy ? 40 : 26, "#cfc6b6");
+    if (e.burn) { play("land", e.x); blast(e.x, e.y, 70, e.char, 18); }
     if (e.heavy) shake = Math.max(shake, 5);
   } else if (e.k === "guardbreak") {
-    play("shatter", e.x);
+    play("breakguard", e.x);
     sparks(e.x, e.y, e.dir, 34, 18, "#f4e6c8");
     ring(e.x, e.y, 80, "#f4e6c8");
     popup(e.x, -215, "Guard broken", 34, "#ffcf8a");
     shake = 15;
+  } else if (e.k === "fire" && e.kind === "flame") {
+    play("fireball", e.x); blast(f.x + f.face * 60, -104, 62, f.char, 14); flash(f.x + f.face * 60, -100, 240, fireColor(f.char), 12); shake = Math.max(shake, 4);
   } else if (e.k === "fire") {
     strike(e.i);
     if (e.kind === "wave") {
       shake = 18; dust(e.x, 22, 9);
       ring(e.x, 0, 300, look.glow, true);
-      flash(e.x, -20, 460, look.glow, 26);
+      flash(e.x, -20, 460, look.glow, 26); blast(e.x, -30, 150, f.char);
       for (let i = 0; i < 24; i++) addBit("ember", e.x + rand(-70, 70), rand(-20, 0), rand(-5, 5), rand(-9, -2), rand(20, 46), rand(2, 5), look.glow);
     }
-    if (e.kind === "pyre") { shake = 9; flash(f.x, -90, 380, look.glow, 24); ring(f.x, 0, 170, look.glow, true); }
+    if (e.kind === "pyre") { shake = 9; flash(f.x, -90, 380, look.glow, 24); ring(f.x, 0, 170, look.glow, true); blast(f.x, -60, 130, f.char); for (let i = 0; i < 6; i++) scorch(f.x + (i - 2.5) * 44, 34, f.char, 90); }
   } else if (e.k === "burst") {
     const c = e.kind === "bolt" ? "#cfe0ff" : "#ffb347";
     play(e.kind === "bolt" ? "thunder" : "boom", e.x);
     shake = Math.max(shake, 17); flash(e.x, -60, 520, c, 22); ring(e.x, 0, 240, c, true); dust(e.x, 18, 8);
     sparks(e.x, -20, 1, 18, 16, c); sparks(e.x, -20, -1, 18, 16, c);
-    if (e.kind === "bomb") for (let i = 0; i < 34; i++) addBit("ember", e.x + rand(-60, 60), rand(-110, -10), rand(-5, 5), rand(-6, 0), rand(18, 44), rand(4, 13), i % 3 ? "#ff7a22" : "#ffd070");
+    if (e.kind === "bomb") { blast(e.x, -70, 190, -1, 32); for (let i = 0; i < 5; i++) scorch(e.x + (i - 2) * 46, 30, -1, 100); }
+    if (e.kind === "bomb") for (let i = 0; i < 20; i++) addBit("ember", e.x + rand(-60, 60), rand(-110, -10), rand(-5, 5), rand(-6, 0), rand(18, 44), rand(4, 13), i % 3 ? "#ff7a22" : "#ffd070");
   } else if (e.k === "blink") {
     strike(e.i);
     for (const x of [e.from, e.x]) {
@@ -287,10 +321,11 @@ function showEvent(e) {
       for (let i = 0; i < 14; i++) addBit("dust", x + rand(-20, 20), -rand(10, 160), rand(-3, 3), rand(-2, 1), rand(16, 32), rand(12, 24), "#4b3568");
     }
   } else if (e.k === "clash") {
-    play("shatter"); ring(e.x, e.y, 160, "#ffffff"); flash(e.x, e.y, 320, look.glow, 20); shake = 10;
+    play("breakguard"); ring(e.x, e.y, 160, "#ffffff"); flash(e.x, e.y, 320, look.glow, 20); play("boom", e.x); blast(e.x, e.y, 170, -1, 30); shake = 14;
   } else if (e.k === "land") { play("land", f.x); dust(f.x, e.hard ? 14 : 5, e.hard ? 5 : 2.5); if (e.hard) shake = Math.max(shake, 7); }
   else if (e.k === "jump") dust(f.x, 4, 2);
-  else if (e.k === "dash") { play("whoosh", f.x); dust(f.x, 8, 3.5); }
+  else if (e.k === "dash") { play("whoosh", f.x); dust(f.x, 8, 3.5); if (f.dash > 0) for (let i = 0; i < 3; i++) scorch(f.x - f.face * i * 30, 18, f.char, 34 + i * 8); }
+  else if (e.k === "cold") views[e.i].cold = 24;
   else if (e.k === "nometer") views[e.i].nometer = 30;
 }
 
@@ -448,7 +483,7 @@ function hideBodies() { for (const k in bodies) bodies[k].root.visible = false; 
 
 function makeView(char, side, alt) {
   return { char, side, look: LOOKS[char], body: bodyFor(char, side, alt), pose: IDLE[char].slice(), clock: 0, lastX: null, streak: [],
-           px: 0, py: 0, ox: 0, oy: 0, flash: 0, nometer: 0, ice: 0, joints: null, stand: null, scene: null, away: false,
+           px: 0, py: 0, ox: 0, oy: 0, flash: 0, nometer: 0, cold: 0, burning: 0, burnt: -1, ice: 0, joints: null, stand: null, scene: null, away: false,
            from: IDLE[char].slice(), act: IDLE[char].slice(), seq: -1, spin: 0, hop: 0, shift: 0, foot: null, trail: [], hurt: {}, took: "head", airtime: 0,
            speed: new Array(14).fill(0), fall: "back", pain: 0, effort: 0, blink: 0, since: 0, was: "", seen: 0, absorb: 0, tired: 0, pivot: 0, faced: 0,
            plant: 0, gait: 0, sink: 1, legs: [0, 0, 0, 0], feet: [{ x: 0, up: 0, step: null }, { x: 0, up: 0, step: null }] };
@@ -460,6 +495,8 @@ function updateView(v, f, frozen, scene = null) {
   v.clock++;
   if (v.flash > 0) v.flash--;
   if (v.nometer > 0) v.nometer--;
+  if (v.cold > 0) v.cold--;
+  if (v.burning > 0) v.burning--;
   v.ice = f.st === "frozen" ? 1 : v.ice * 0.8;
   const d = v.body.d, guard = IDLE[f.char], striking = f.st === "attack";
   v.since++; if (v.was !== f.st) {
@@ -579,6 +616,10 @@ function drawTrail(f, v, x, y) {
   ctx.strokeStyle = "#fff3df"; // the edge itself, tapering off behind
   for (let i = Math.floor(last * 0.35); i < last; i++) { const u = i / last; ctx.globalAlpha = u * u * 0.6 * fade; ctx.lineWidth = (m.heavy ? 3.2 : 2) * u; ctx.beginPath(); ctx.moveTo(line[i][0], line[i][1]); ctx.lineTo(line[i + 1][0], line[i + 1][1]); ctx.stroke(); }
   if (f.t >= m.startup - 1 && m.x1) glow(hx, hy, m.heavy ? 40 : 24, color, 0.4 * fade);
+  if (m.heavy && m.x1) for (let k = 0; k < (lavish() ? 5 : 3); k++) { // heavy blows burn: flames lick back along the path
+    const i = Math.max(1, Math.round(last * (1 - k * 0.17))), [px, py] = line[i], [qx, qy] = line[i - 1]; if (Math.hypot(px - qx, py - qy) < 0.4) continue;
+    flame(ctx, px, py, (f.move === "long" || m.special ? 46 : 34) * (1 - k * 0.13), { char: f.char, seed: k * 5 + f.seq, time: clock * 1.6, lean: Math.atan2(qx - px, py - qy), alpha: 0.9 * fade });
+  }
   ctx.restore();
 }
 
@@ -596,10 +637,22 @@ function drawAura(f, v) {
   }
   if (f.char === 2 && v.clock % 6 === 0) addBit("ember", x + rand(-35, 35), y - rand(60, 180), rand(-0.4, 0.4), rand(-1.6, -0.5), 34, 2, v.look.glow);
   if (f.char === 4 && v.clock % 12 === 0) addBit("ember", x + rand(-30, 30), y - rand(40, 180), rand(-0.6, 0.6), rand(0.2, 0.8), 40, 1.6, "#dff4ff");
+  if (burning && f.char !== 6) for (const k of ["haF", "haB"]) flame(ctx, hand(k)[0], hand(k)[1] + 9, f.char === 9 ? 21 : 15, { char: f.char, seed: k === "haF" ? 3 : 8, time: v.clock, alpha: 0.85, tall: 0.8 });
+  if (f.char === 2) for (let i = 0; i < 2; i++) flame(ctx, x + (v.joints.chest.x + (i ? 24 : -26)) * f.face, y + v.joints.chest.y - 16, 22, { seed: i * 5 + 2, time: v.clock, alpha: 0.7, tall: 0.7 });
+  if (m && m.burn && f.t < m.startup + 5) { // fire gathers in the hands before it is thrown
+    const u = clamp(f.t / m.startup, 0, 1), tone = fireColor(f.char);
+    for (const k of ["haF", "haB"]) { glow(...hand(k), 20 + 42 * u, tone, 0.75 * u); flame(ctx, hand(k)[0], hand(k)[1] + 12 * u, 12 + 26 * u, { char: f.char, seed: k === "haF" ? 1 : 6, time: v.clock * 1.4 }); }
+  }
+  if (v.burning > 0 && f.st !== "frozen") { // still alight from the last fire that hit
+    const k = Math.min(1, v.burning / 30);
+    for (const [j, size, up] of [["chest", 34, 20], ["hip", 30, 16], ["head", 22, 8], ["haF", 17, 6], ["ftB", 18, 4]]) flame(ctx, x + v.joints[j].x * f.face, y + v.joints[j].y + up, size, { char: v.burnt, seed: size, time: v.clock * 1.2, alpha: 0.72 * k, tall: 0.75 });
+    if (v.clock % 3 === 0) addBit("ember", x + rand(-26, 26), y - rand(20, 170), rand(-0.6, 0.6), rand(-3, -1), 30, 2.6, fireColor(v.burnt));
+  }
   if (m && m.special && f.t < m.startup) for (const k of ["haF", "haB"]) glow(...hand(k), 40 + 10 * Math.sin(v.clock * 0.7), v.look.glow, 0.7);
   if (m && m.rise && f.t >= m.startup - 2) { // the column of fire
     const t = f.t - m.startup, k = clamp(1 - (t - m.active) / 12, 0, 1);
-    for (let i = 0; i < 16; i++) { const u = i / 15, a = v.clock * 0.55 + i * 0.75, r = 26 + u * 46; glow(x + Math.cos(a) * r, y + 10 - u * 215, 44 - u * 12, Math.sin(a) > 0 ? "#ff8a2a" : "#ff4a12", 0.6 * k); }
+    for (let i = 0; i < 9; i++) { const u = i / 8, a = v.clock * 0.55 + i * 1.3, r = 26 + u * 46; glow(x + Math.cos(a) * r, y + 10 - u * 215, 52 - u * 12, Math.sin(a) > 0 ? "#ff8a2a" : "#ff4a12", 0.5 * k); }
+    for (let i = 0; i < 8; i++) { const a = v.clock * 0.4 + i * TAU / 8; flame(ctx, x + Math.cos(a) * 52, y + 12 - (i % 3) * 48, 50, { seed: i * 3, time: v.clock * 1.5, alpha: k, tall: 1.15, lean: Math.cos(a) * 0.25 }); }
     if (k > 0.2) for (let i = 0; i < 3; i++) addBit("ember", x + rand(-70, 70), y - rand(0, 200), rand(-3, 3), rand(-6, -2), rand(14, 32), rand(3, 9), i ? "#ff7a22" : "#ffd070");
   }
   ctx.globalCompositeOperation = "source-over";
@@ -619,6 +672,17 @@ function zigzag(x0, y0, x1, y1, color, width, wild = 0.16) {
 function drawShots(s, clock) {
   for (const p of s.shots) {
     const look = views[p.own].look;
+    if (p.kind === "flame") {
+      const R = CHARS[p.char].fire.size * 1.3, tone = fireColor(p.char), back = -p.dir * Math.PI / 2, grow = Math.min(1, p.t / 7), beat = 1 + 0.08 * Math.sin(clock * 0.9);
+      ctx.globalCompositeOperation = "lighter";
+      glow(p.x, 0, R * 5, tone, 0.45, 0.16); glow(p.x, p.y, R * 3.6, tone, 0.6);
+      for (const [seed, size, long, a] of [[2, 2.1, 1.5, 0.75], [9, 1.7, 1.15, 1], [15, 1.25, 0.8, 1]]) flame(ctx, p.x + p.dir * R * 0.75, p.y + Math.sin(clock * 0.5 + seed) * 3, R * size * beat, { char: p.char, seed, time: clock * 1.8, lean: back, tall: long * grow, alpha: a });
+      burst(ctx, p.x, p.y, R * 1.7, 0.3 + (clock % 14) / 60, { char: p.char, turn: clock * 0.25 * p.dir });
+      glow(p.x + p.dir * R * 0.2, p.y, R * 1.25 * beat, "#fff4dc", 0.95);
+      ctx.globalCompositeOperation = "source-over";
+      if (!paused) { addBit("ember", p.x - p.dir * rand(10, 50), p.y + rand(-R, R) * 0.7, -p.dir * rand(0, 3), rand(-1.6, 0.4), rand(16, 34), rand(2, 4.5), tone); if (clock % 5 === 0) scorch(p.x, rand(12, 20), p.char, 38); }
+      continue;
+    }
     if (p.kind === "orb") {
       ctx.globalCompositeOperation = "lighter";
       glow(p.x, p.y, 92, look.glow, 0.8);
@@ -647,7 +711,7 @@ function drawShots(s, clock) {
       addBit("spark", p.x + Math.cos(a) * 22, p.y + Math.sin(a) * 22, rand(-3, 3), rand(-3, 2), 12, 2, "#ffc060");
     } else if (p.kind === "blast") {
       const t = p.t / 16; ctx.globalCompositeOperation = "lighter";
-      glow(p.x, -60, 170 * (0.6 + t * 0.6), "#ff7a22", 1 - t); glow(p.x, -60, 100 * (0.7 + t * 0.5), "#ffe0a0", 1 - t); ctx.globalCompositeOperation = "source-over";
+      burst(ctx, p.x, -70, 210, t * 0.8); glow(p.x, -60, 170 * (0.6 + t * 0.6), "#ff7a22", (1 - t) * 0.7); glow(p.x, -60, 100 * (0.7 + t * 0.5), "#ffe0a0", 1 - t); ctx.globalCompositeOperation = "source-over";
     } else if (p.kind === "bolt") {
       ctx.globalCompositeOperation = "lighter";
       if (p.t < Sim.BOLT_DELAY) { const u = p.t / Sim.BOLT_DELAY; glow(p.x, 0, 90, "#a9c8ff", 0.3 + u * 0.6, 0.2); ctx.strokeStyle = "#cfe0ff"; ctx.globalAlpha = u; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, 0, 70 - 34 * u, (70 - 34 * u) * 0.2, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; if (clock % 3 === 0) zigzag(p.x + rand(-40, 40), 0, p.x + rand(-40, 40), -rand(20, 70), "#a9c8ff", 1.4); }
@@ -668,6 +732,7 @@ function drawShots(s, clock) {
         ctx.fillStyle = i % 2 ? "#2a1c18" : "#3a2620"; ctx.strokeStyle = look.glow; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(bx - 13, 4); ctx.lineTo(bx + p.dir * 9 - 5, -h); ctx.lineTo(bx + p.dir * 9 + 6, -h * 0.8); ctx.lineTo(bx + 14, 4); ctx.closePath(); ctx.stroke(); ctx.fill();
       }
+      ctx.globalCompositeOperation = "lighter"; for (let i = 0; i < 4; i++) flame(ctx, p.x + (i - 1.5) * 24, 6, 36, { char: p.char, seed: i * 4 + 1, time: clock * 1.4, alpha: 0.4 + 0.6 * k, tall: 0.6 + 0.6 * k, lean: -p.dir * 0.2 }); ctx.globalCompositeOperation = "source-over"; if (clock % 6 === 0) scorch(p.x - p.dir * 40, 24, p.char, 60);
       if (clock % 2 === 0) { addBit("ember", p.x + rand(-30, 30), -rand(10, 60), rand(-1, 1), rand(-5, -1), 26, 3.5, look.glow); dust(p.x, 1, 2); }
     }
   }
@@ -717,6 +782,9 @@ function drawFight(s, alpha) {
   const enters = Sim.entranceOf(s);
   for (let i = 0; i < 2; i++) placeFighter(views[i].stand || s.f[i], views[i], alpha);
   const l = lights[lights.length - 1];
+  // The courtyard burns higher from round to round, and when somebody is nearly beaten
+  const low = s.phase === "fight" && s.f.some(f => f.hp < CHARS[f.char].hp * 0.25);
+  world3d.heat = lerp(world3d.heat, game.show ? 0.85 : clamp(0.3 + (s.round - 1) * 0.35 + (low ? 0.4 : 0), 0, 1), 0.02);
   world3d.render(cam, clock, { dim, flash: l && { ...l, power: l.life / l.max * l.r / 330 }, shakeX: sx, shakeY: sy });
 
   ctx.save();
@@ -729,15 +797,18 @@ function drawFight(s, alpha) {
   ctx.globalCompositeOperation = "source-over";
   for (let i = 0; i < 2; i++) { drawTrail(s.f[i], views[i], views[i].sx, views[i].sy); drawAura(views[i].stand || s.f[i], views[i]); }
   if (enters >= 0) paintEntrance(s, enters);
+  drawPatches();
   drawShots(s, clock);
   drawBits();
+  drawBlasts();
   drawPopups();
   if (showBoxes) drawBoxes(s);
   ctx.restore();
   ctx.restore();
-  if (who >= 0 && !calm) speedLines(views[who].look.glow);
+  if (who >= 0 && !calm && !game.show) speedLines(views[who].look.glow);
   if (koFlash > 0) { ctx.globalAlpha = calm ? 0.15 : koFlash / 20 * 0.62; ctx.fillStyle = "#c01810"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   if (bars > 0.01) { ctx.fillStyle = "#050306"; ctx.fillRect(0, 0, W, 54 * bars); ctx.fillRect(0, H - 54 * bars, W, 54 * bars + 1); }
+  if (!game.show) drawCallFire(game.auth || s);
   if (enters >= 0) nameCard(s, enters);
 }
 
@@ -761,30 +832,42 @@ function drawBoxes(s) {
 const slide = t => 1 - Math.pow(1 - clamp(t, 0, 1), 4);
 function drawVersus(s) {
   const t = s.pt, inn = slide(t / 34), out = clamp((t - Sim.VERSUS_TICKS + 14) / 14, 0, 1);
-  for (let i = 0; i < 2; i++) { const side = i ? 1 : -1; views[i].sx = 800 + side * 262; world3d.place(views[i].body, 800 + side * (262 + (1 - inn) * 520 - t * 0.12), -96, -side, 0.72, 2.15); }
+  for (let i = 0; i < 2; i++) { const side = i ? 1 : -1; views[i].sx = 800 + side * 262; world3d.place(views[i].body, 800 + side * (262 + (1 - inn) * 520 - t * 0.12), -96, -side, -0.12, 2.15); }
   world3d.render(cam, clock, { dim: 0.86, fill: 1.2 });
   ctx.save();
   const low = ctx.createLinearGradient(0, 470, 0, 665); low.addColorStop(0, "rgba(5,3,6,0)"); low.addColorStop(0.8, "rgba(5,3,6,.97)"); ctx.fillStyle = low; ctx.fillRect(0, 470, W, 200);
   ctx.fillStyle = "#050306"; ctx.fillRect(0, 0, W, 60); ctx.fillRect(0, H - 60, W, 60);
-  // A sword cut splits the screen
-  const cut = slide((t - 12) / 20); ctx.globalCompositeOperation = "lighter";
+  // A sword cut splits the screen, and burns
+  const cut = slide((t - 12) / 20), n = lavish() ? 13 : 7; ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < n; i++) { const k = (i + 0.5) / n; if (k < cut) flame(ctx, lerp(720, 560, k) + 6, lerp(60, 660, k) + 14, 34 + (i * 37 % 20), { char: s.f[i % 2].char, seed: i * 3, time: clock, alpha: 0.85 * Math.min(1, (cut - k) * 5) }); }
   for (const [w, c, a] of [[26, "#ff3a1c", 0.25], [9, "#ff6a3c", 0.6], [2.5, "#fff0dc", 1]]) { ctx.globalAlpha = a; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(720, 60); ctx.lineTo(lerp(720, 640 + w, cut), lerp(60, 360, cut)); ctx.lineTo(lerp(720, 560, cut), lerp(60, 660, cut)); ctx.lineTo(lerp(720, 640 - w, cut), lerp(60, 360, cut)); ctx.fill(); }
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
   for (let i = 0; i < 2; i++) {
     const c = CHARS[s.f[i].char], x = i ? W - 60 + (1 - inn) * 500 : 60 - (1 - inn) * 500;
-    ctx.textAlign = i ? "right" : "left";     ctx.fillStyle = BONE; ctx.font = `700 104px ${DISPLAY}`; ctx.fillText(c.name, x, i ? 604 : 176);
-    ctx.fillStyle = views[i].look.card; ctx.font = `700 27px ${BODY}`; ctx.fillText(c.title, x + (i ? -4 : 4), i ? 638 : 210);
-    if (game.label[i]) { ctx.fillStyle = "#cfc3b3"; ctx.font = `500 21px ${BODY}`; ctx.fillText(game.label[i], x + (i ? -4 : 4), i ? 514 : 92); }
+    ctx.textAlign = i ? "right" : "left"; ctx.shadowColor = "#000"; ctx.shadowBlur = 20;
+    ctx.font = `700 118px ${DISPLAY}`; ctx.fillStyle = emberText(ctx, (i ? 604 : 176) - 80, 90); ctx.fillText(c.name, x, i ? 604 : 176);
+    ctx.fillStyle = views[i].look.glow; ctx.font = `700 27px ${BODY}`; ctx.fillText(c.title, x + (i ? -4 : 4), i ? 638 : 210);
+    if (game.label[i]) { ctx.fillStyle = "#e4d6c2"; ctx.font = `500 ${thumbs.on ? 26 : 21}px ${BODY}`; ctx.fillText(game.label[i], x + (i ? -4 : 4), i ? 504 : 88); }
+    ctx.shadowBlur = 0;
   }
-  const pop = slide((t - 24) / 14);
-  if (pop > 0) { ctx.textAlign = "center"; ctx.globalAlpha = pop; ctx.font = `700 ${120 + (1 - pop) * 160}px ${DISPLAY}`; ctx.lineWidth = 12; ctx.strokeStyle = "#120708"; ctx.strokeText("vs", 640, 392); ctx.fillStyle = "#e0372b"; ctx.fillText("vs", 640, 392); }
+  drawVs(640, 352, slide((t - 24) / 14), 120);
   ctx.restore();
   if (out > 0) { ctx.fillStyle = `rgba(5,3,6,${out})`; ctx.fillRect(0, 0, W, H); }
+}
+// Bone on top, burning underneath: the color of every big word in the game
+function emberText(c, y, h) { const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, "#fffaf0"); g.addColorStop(0.42, "#f6dfb4"); g.addColorStop(0.72, "#ff9a3e"); g.addColorStop(1, "#d3301a"); return g; }
+function drawVs(x, y, pop, size) {
+  if (pop <= 0) return;
+  ctx.save(); ctx.translate(x, y); ctx.globalCompositeOperation = "lighter"; glow(0, 0, size * 1.7, "#ff5a1c", 0.5 * pop);
+  for (let i = -2; i < 3; i++) flame(ctx, i * size * 0.24, size * 0.42, size * (0.52 - Math.abs(i) * 0.1), { seed: i * 5 + 11, time: clock, alpha: pop });
+  ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = pop; ctx.textAlign = "center"; ctx.lineJoin = "round";
+  ctx.font = `700 ${size * (1 + (1 - pop) * 1.3)}px ${DISPLAY}`; ctx.lineWidth = size * 0.1; ctx.strokeStyle = "#1a0605"; ctx.strokeText("vs", 0, size * 0.3); ctx.fillStyle = emberText(ctx, -size * 0.2, size * 0.55); ctx.fillText("vs", 0, size * 0.3);
+  ctx.restore();
 }
 
 // ===== 9. HUD ===============================================================
 
-const SAFE = 44; // nothing important is drawn closer than this to the bottom corners
+// Everything sits along the top, so the bottom corners are free for thumbs.
 const hudCombo = [{ life: 0 }, { life: 0 }], hudLag = [1, 1];
 
 function updateHud(s) {
@@ -803,7 +886,7 @@ const faces = CHARS.map(c => Object.assign(new Image(), { src: `portraits/${c.id
 function drawHud(s, official) {
   const hide = !s || inVersus(s) || Sim.entranceOf(s) >= 0;
   const count = game && game.hold && screen === null ? Math.max(1, pauseLeft()) : 0; // an online pause is about to end
-  const key = count + (hide ? "none" : JSON.stringify([s.f.map((f, i) => [f.char, f.hp, Math.round(hudLag[i] * 300), Math.round(f.meter * 2), Math.round(f.guard), f.wins, views[i].flash > 0, views[i].nometer, f.hp / CHARS[f.char].hp < 0.25 && clock % 30 < 15]),
+  const key = count + (hide ? "none" : JSON.stringify([s.f.map((f, i) => [f.char, f.hp, Math.round(hudLag[i] * 300), Math.round(f.meter * 2), Math.round(f.guard), f.wins, views[i].flash > 0, views[i].nometer, views[i].cold, Math.ceil(f.heat / 4), f.hp / CHARS[f.char].hp < 0.25 && clock % 30 < 15]),
     hudCombo.map(c => c.life > 0 && [c.count, c.dmg, Math.round((c.pop || 0) * 12), Math.min(20, c.life)]), Math.ceil(official.time / 60), game.label, game.mode === "online" && [Math.round(net.ping / 5), game.stalled], announcing(official), faces.filter(f => f.complete).length, document.fonts.status]));
   if (key === hudKey) return;
   hudKey = key; ctx = hudCtx;
@@ -819,92 +902,117 @@ function announcing(s) {
   if (s.phase === "fight") return s.pt < FIGHT_SIGN && ["f", Math.min(s.pt, 7)];
   return [s.phase, Math.max(KO_CALL, Math.min(s.pt, KO_CALL + 8)), s.pt < 118 ? 0 : Math.min(s.pt - 117, 13)];
 }
+// Beaten gold, from top to bottom
+function gold(y, h) { const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, "#ffe9b8"); g.addColorStop(0.35, "#c98f45"); g.addColorStop(0.6, "#7a4a1e"); g.addColorStop(1, "#e2ab62"); return g; }
+function shape(points) { ctx.beginPath(); for (const [x, y] of points) ctx.lineTo(x, y); ctx.closePath(); }
+const FIRE_ICON = new Path2D("M17 2c1 6 8 9 8 17a9 9 0 0 1-18 1c0-4 2-6 3-9 1.5 1 2 2.5 2 4 3-3 5-7 5-13zm-1 16c-1 3-3 4-3 6.5a3.2 3.2 0 0 0 6.4 0C19.4 22 17 21 16 18z");
+
 function paintHud(s, official) {
-  ctx.textBaseline = "alphabetic";
-  const shadeLow = ctx.createLinearGradient(0, H - 130, 0, H); shadeLow.addColorStop(0, "rgba(5,3,5,0)"); shadeLow.addColorStop(1, "rgba(5,3,5,.72)"); ctx.fillStyle = shadeLow; ctx.fillRect(0, H - 130, W, 130);
-  const shadeTop = ctx.createLinearGradient(0, 0, 0, 150); shadeTop.addColorStop(0, "rgba(5,3,5,.78)"); shadeTop.addColorStop(1, "rgba(5,3,5,0)"); ctx.fillStyle = shadeTop; ctx.fillRect(0, 0, W, 150);
+  const big = thumbs.on ? 1.3 : 1; // small words are larger on a phone
+  ctx.textBaseline = "alphabetic"; ctx.lineJoin = "round";
+  const shadeTop = ctx.createLinearGradient(0, 0, 0, 170); shadeTop.addColorStop(0, "rgba(5,3,5,.85)"); shadeTop.addColorStop(1, "rgba(5,3,5,0)"); ctx.fillStyle = shadeTop; ctx.fillRect(0, 0, W, 170);
   for (let i = 0; i < 2; i++) {
-    const f = s.f[i], c = CHARS[f.char], v = views[i], hp = f.hp / c.hp, low = hp < 0.25;
+    const f = s.f[i], c = CHARS[f.char], v = views[i], hp = f.hp / c.hp, low = hp < 0.25, own = OWN_FIRE[f.char] ? OWN_FIRE[f.char][1] : "#ff7a22";
     ctx.save();
     if (i) { ctx.translate(W, 0); ctx.scale(-1, 1); }
-    // Portrait in an iron frame
-    const px = 24, py = 20, ps = 84;
-    ctx.fillStyle = "#0a0708"; ctx.fillRect(px - 5, py - 5, ps + 10, ps + 10); ctx.strokeStyle = low && clock % 30 < 15 ? "#e2402e" : "#8a7358"; ctx.lineWidth = 2; ctx.strokeRect(px - 5, py - 5, ps + 10, ps + 10);
-    if (faces[f.char].complete && faces[f.char].naturalWidth) ctx.drawImage(faces[f.char], px, py, ps, ps);
-    if (v.flash > 0) { ctx.fillStyle = "rgba(200,30,20,.5)"; ctx.fillRect(px, py, ps, ps); }
 
     // Health, full side towards the clock
-    const x = 124, y = 30, w = 432, h = 30, slant = 12;
-    const bar = (from, to, fill) => { if (to <= from) return; const l = x + w * (1 - to), r = x + w * (1 - from); ctx.fillStyle = fill; ctx.beginPath(); ctx.moveTo(l, y); ctx.lineTo(r, y); ctx.lineTo(r + slant, y + h); ctx.lineTo(l + (to >= 1 ? 0 : slant), y + h); ctx.fill(); };
-    ctx.fillStyle = "#0a0708"; ctx.beginPath(); ctx.moveTo(x - 4, y - 5); ctx.lineTo(x + w + 3, y - 5); ctx.lineTo(x + w + slant + 7, y + h + 5); ctx.lineTo(x - 4, y + h + 5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = "#8a7358"; ctx.lineWidth = 2; ctx.stroke();
-    bar(0, hudLag[i], "#ecd2a4");
-    const g = ctx.createLinearGradient(0, y, 0, y + h); if (low) { g.addColorStop(0, "#ff7a4a"); g.addColorStop(0.5, "#d42a1c"); g.addColorStop(1, "#7a100c"); } else { g.addColorStop(0, "#e8604a"); g.addColorStop(0.45, "#b8241c"); g.addColorStop(1, "#6a0e0c"); }
-    bar(0, hp, g);
-    ctx.strokeStyle = "rgba(10,5,6,.45)"; ctx.lineWidth = 2; for (let k = 1; k < 4; k++) { const q = x + w * k / 4; ctx.beginPath(); ctx.moveTo(q, y); ctx.lineTo(q + slant, y + h); ctx.stroke(); }
-    // Guard appears once it has been worn down
-    if (f.guard < Sim.MAX_GUARD) { ctx.fillStyle = "#0a0708"; ctx.fillRect(x + 212, y + 40, 226, 9); ctx.fillStyle = f.guard < 35 ? "#ff9a4a" : "#c9bba5"; ctx.fillRect(x + 437 - 224 * f.guard / 100, y + 41.5, 224 * f.guard / 100, 6); }
-    // Rounds won: small red moons
-    for (let k = 0; k < Sim.WINS_NEEDED; k++) { const mx = x + 428 - k * 28, my = 98; ctx.beginPath(); ctx.arc(mx, my, 9, 0, TAU); ctx.fillStyle = k < f.wins ? "#e0452f" : "#0a0708"; ctx.fill(); ctx.strokeStyle = "#8a7358"; ctx.lineWidth = 2; ctx.stroke(); if (k < f.wins) { ctx.globalCompositeOperation = "lighter"; glow(mx, my, 24, "#ff5a30", 0.6); ctx.globalCompositeOperation = "source-over"; } }
-    // Special meter: two bars, one special each, kept well inside the corner with the move's name below
+    const x = 104, y = 24, w = 462, h = 34, slant = 16, right = x + w;
+    shape([[x - 20, y - 6], [right + 2, y - 6], [right + slant + 11, y + h / 2 + 2], [right + slant + 2, y + h + 6], [x - 20, y + h + 6]]); ctx.fillStyle = gold(y - 6, h + 12); ctx.fill();
+    shape([[x - 20, y - 2], [right, y - 2], [right + slant + 5, y + h / 2 + 2], [right + slant - 1, y + h + 2], [x - 20, y + h + 2]]); ctx.fillStyle = "#120809"; ctx.fill();
+    const bar = (from, to, fill) => { if (to <= from) return; const l = x + w * (1 - to), r = x + w * (1 - from); shape([[l, y], [r, y], [r + slant, y + h], [l + slant, y + h]]); ctx.fillStyle = fill; ctx.fill(); };
+    ctx.save(); shape([[x, y], [right, y], [right + slant, y + h], [x, y + h]]); ctx.clip();
+    bar(0, hudLag[i], "#fff0cc");
+    const g = ctx.createLinearGradient(x, 0, right, 0); if (low) { g.addColorStop(0, "#ff5a2c"); g.addColorStop(1, "#ff2a18"); } else { g.addColorStop(0, "#ffb04a"); g.addColorStop(0.45, "#ee4a24"); g.addColorStop(1, "#a3140f"); }
+    bar(0, hp + (hp >= 1 ? 0.05 : 0), g);
+    const sheen = ctx.createLinearGradient(0, y, 0, y + h); sheen.addColorStop(0, "rgba(255,255,255,.42)"); sheen.addColorStop(0.4, "rgba(255,255,255,.05)"); sheen.addColorStop(0.5, "rgba(0,0,0,0)"); sheen.addColorStop(1, "rgba(30,0,0,.5)"); bar(0, hp + (hp >= 1 ? 0.05 : 0), sheen);
+    ctx.fillStyle = "rgba(20,5,5,.55)"; for (let k = 1; k < 4; k++) { const q = x + w * k / 4; shape([[q, y], [q + 2, y], [q + slant + 2, y + h], [q + slant, y + h]]); ctx.fill(); }
+    ctx.restore();
+
+    // Special meter: two bars, one special each
     const jig = v.nometer > 0 && !calm ? Math.sin(v.nometer * 1.6) * 5 : 0;
     for (let k = 0; k < 2; k++) {
-      const mw = 150, mh = 14, sl = 7, mx = SAFE + k * (mw + 9) + jig, my = H - SAFE - 42, full = clamp(f.meter / Sim.SPECIAL_COST - k, 0, 1);
-      const cell = u => { ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx + mw * u, my); ctx.lineTo(mx + mw * u + sl, my + mh); ctx.lineTo(mx + sl, my + mh); ctx.closePath(); };
-      cell(1); ctx.fillStyle = v.nometer > 0 ? "#7a1410" : "rgba(10,7,8,.86)"; ctx.fill();
-      if (full > 0) {
-        const g = ctx.createLinearGradient(0, my, 0, my + mh); g.addColorStop(0, full === 1 ? "#ffffff" : v.look.card); g.addColorStop(0.35, full === 1 ? v.look.glow : v.look.card); g.addColorStop(1, v.look.card);
-        ctx.save(); ctx.shadowColor = v.look.glow; ctx.shadowBlur = (full === 1 ? 22 : 9) * hudCanvas.width / W; cell(full); ctx.fillStyle = g; ctx.globalAlpha = full === 1 ? 1 : 0.8; ctx.fill(); ctx.restore();
-      }
-      cell(1); ctx.strokeStyle = full === 1 ? v.look.glow : "#8a7358"; ctx.lineWidth = 1.5; ctx.stroke();
+      const mw = 118, mh = 13, sl = 6, mx = 126 + k * (mw + 10) + jig, my = 72, full = clamp(f.meter / Sim.SPECIAL_COST - k, 0, 1);
+      const cell = (u, o = 0) => shape([[mx - o, my - o], [mx + mw * u + o, my - o], [mx + mw * u + sl + o, my + mh + o], [mx + sl - o, my + mh + o]]);
+      cell(1, 2); ctx.fillStyle = full === 1 ? "#ffe0a0" : "#8a6a42"; ctx.fill(); cell(1); ctx.fillStyle = v.nometer > 0 ? "#7a1410" : "#120809"; ctx.fill();
+      if (full > 0) { const g = ctx.createLinearGradient(0, my, 0, my + mh); g.addColorStop(0, full === 1 ? "#ffffff" : v.look.glow); g.addColorStop(full === 1 ? 0.45 : 0.3, v.look.glow); g.addColorStop(1, v.look.card); ctx.save(); if (full === 1) { ctx.shadowColor = v.look.glow; ctx.shadowBlur = 18 * hudCanvas.width / W; } else ctx.globalAlpha = 0.75; cell(full); ctx.fillStyle = g; ctx.fill(); ctx.restore(); }
     }
+    // Guard appears once it has been worn down
+    if (f.guard < Sim.MAX_GUARD) { ctx.fillStyle = "#120809"; ctx.fillRect(400, 73, 170, 10); ctx.fillStyle = f.guard < 35 ? "#ff9a4a" : "#e4d6c2"; ctx.fillRect(570 - 168 * f.guard / 100, 75, 168 * f.guard / 100, 6); }
+
+    // Portrait: a cut stone in a gold frame
+    const px = 18, py = 12, ps = 92, cutted = o => shape([[px + 16 - o * 0.6, py - o], [px + ps + o, py - o], [px + ps + o, py + ps - 16 + o * 0.6], [px + ps - 16 + o * 0.6, py + ps + o], [px - o, py + ps + o], [px - o, py + 16 - o * 0.6]]);
+    cutted(6); ctx.fillStyle = low && clock % 30 < 15 ? "#ff4a2c" : gold(py - 6, ps + 12); ctx.fill(); cutted(2); ctx.fillStyle = "#120809"; ctx.fill();
+    ctx.save(); cutted(0); ctx.clip(); const back = ctx.createLinearGradient(0, py, 0, py + ps); back.addColorStop(0, v.look.card); back.addColorStop(1, "#120809"); ctx.globalAlpha = 0.6; ctx.fillStyle = back; ctx.fillRect(px, py, ps, ps); ctx.globalAlpha = 1;
+    if (faces[f.char].complete && faces[f.char].naturalWidth) ctx.drawImage(faces[f.char], px, py, ps, ps);
+    if (v.flash > 0) { ctx.fillStyle = "rgba(220,40,20,.55)"; ctx.fillRect(px, py, ps, ps); }
+    ctx.restore();
+    // How hot the hands are: full means fire can be thrown
+    const bx = 36, by = 118, hot = clamp(1 - f.heat / c.fire.cool, 0, 1), ready = hot >= 1, r = 21;
+    ctx.beginPath(); ctx.arc(bx, by, r + 4, 0, TAU); ctx.fillStyle = v.cold > 0 ? "#ff3a20" : gold(by - r, r * 2); ctx.fill(); ctx.beginPath(); ctx.arc(bx, by, r + 1, 0, TAU); ctx.fillStyle = "#120809"; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.arc(bx, by, r, -Math.PI / 2, -Math.PI / 2 + TAU * hot); ctx.closePath(); ctx.fillStyle = own; ctx.globalAlpha = ready ? 0.9 : 0.4; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.save(); ctx.translate(bx - 16, by - 17); ctx.fillStyle = ready ? "#fff8e8" : "#8f7d6b"; ctx.fill(FIRE_ICON); ctx.restore();
+
+    // Rounds won: small red moons
+    for (let k = 0; k < Sim.WINS_NEEDED; k++) { const mx = 556 - k * 30, my = 105; ctx.beginPath(); ctx.arc(mx, my, 11, 0, TAU); ctx.fillStyle = gold(my - 11, 22); ctx.fill(); ctx.beginPath(); ctx.arc(mx, my, 8, 0, TAU); ctx.fillStyle = k < f.wins ? "#ff4a26" : "#120809"; ctx.fill(); if (k < f.wins) { ctx.globalCompositeOperation = "lighter"; glow(mx, my, 28, "#ff5a30", 0.8); ctx.globalCompositeOperation = "source-over"; } }
     ctx.restore();
 
     ctx.textAlign = i ? "right" : "left"; const tx = i ? W - 126 : 126;
-    ctx.fillStyle = BONE; ctx.font = `700 34px ${DISPLAY}`; ctx.fillText(c.name, tx, 98);
+    ctx.save(); ctx.shadowColor = "#000"; ctx.shadowBlur = 8 * hudCanvas.width / W;
+    ctx.fillStyle = BONE; ctx.font = `700 40px ${DISPLAY}`; ctx.fillText(c.name, tx, 119);
     const nameWidth = ctx.measureText(c.name).width + 12;
-    ctx.font = `500 17px ${BODY}`; ctx.fillStyle = "#cfc3b3"; ctx.fillText(game.label[i] || "", i ? tx - nameWidth : tx + nameWidth, 97);
-    const ready = f.meter >= Sim.SPECIAL_COST;
-    ctx.save(); ctx.shadowColor = ready ? v.look.glow : "#000"; ctx.shadowBlur = (ready ? 12 : 6) * hudCanvas.width / W;
-    ctx.font = `700 21px ${BODY}`; ctx.fillStyle = ready ? "#fff6ea" : "#b5a899"; ctx.fillText(c.special, i ? W - SAFE - 5 : SAFE + 5, H - SAFE - 5); ctx.restore();
+    ctx.font = `500 ${18 * big}px ${BODY}`; ctx.fillStyle = "#e0d2be"; ctx.fillText(game.label[i] || "", i ? tx - nameWidth : tx + nameWidth, 118);
+    if (f.meter >= Sim.SPECIAL_COST) { ctx.shadowColor = v.look.glow; ctx.font = `700 ${19 * big}px ${BODY}`; ctx.fillStyle = "#fff6ea"; ctx.fillText(c.special, i ? tx : tx, 118 + 25 * big); }
+    ctx.restore();
 
     const k = hudCombo[i];
     if (k.life > 0) {
-      ctx.globalAlpha = Math.min(1, k.life / 20); ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(12,6,8,.85)"; ctx.lineWidth = 8;
-      const cx = i ? W - 40 : 40; ctx.font = `700 ${78 * (1 + k.pop * 0.35)}px ${DISPLAY}`; ctx.strokeText(`${k.count} hits`, cx, 236); ctx.fillStyle = "#ffc27a"; ctx.fillText(`${k.count} hits`, cx, 236);
-      ctx.lineWidth = 5; ctx.font = `700 23px ${BODY}`; ctx.strokeText(`${k.dmg} damage`, cx, 268); ctx.fillStyle = BONE; ctx.fillText(`${k.dmg} damage`, cx, 268);
+      ctx.globalAlpha = Math.min(1, k.life / 20); ctx.strokeStyle = "rgba(20,5,5,.9)"; ctx.lineWidth = 10;
+      const cx = i ? W - 34 : 34, size = 96 * (1 + k.pop * 0.35); ctx.font = `700 ${size}px ${DISPLAY}`; ctx.strokeText(`${k.count} hits`, cx, 246); ctx.fillStyle = emberText(ctx, 246 - size * 0.62, size * 0.72); ctx.fillText(`${k.count} hits`, cx, 246);
+      ctx.lineWidth = 5; ctx.font = `700 ${24 * big}px ${BODY}`; ctx.strokeText(`${k.dmg} damage`, cx, 282); ctx.fillStyle = BONE; ctx.fillText(`${k.dmg} damage`, cx, 282);
       ctx.globalAlpha = 1;
     }
   }
-  const left = Math.max(0, Math.ceil(official.time / 60));
-  ctx.textAlign = "center"; ctx.fillStyle = left <= 10 ? "#ff6a4a" : BONE; ctx.font = `700 68px ${DISPLAY}`; ctx.fillText(left, W / 2, 78);
+  // The clock is the blood moon
+  const left = Math.max(0, Math.ceil(official.time / 60)), late = left <= 10;
+  ctx.beginPath(); ctx.arc(640, 54, 51, 0, TAU); ctx.fillStyle = gold(3, 102); ctx.fill();
+  const moon = ctx.createRadialGradient(626, 38, 6, 640, 54, 48); moon.addColorStop(0, late ? "#ff6a3c" : "#c8351f"); moon.addColorStop(0.7, late ? "#c01a10" : "#5c100c"); moon.addColorStop(1, "#1c0606"); ctx.beginPath(); ctx.arc(640, 54, 46, 0, TAU); ctx.fillStyle = moon; ctx.fill();
+  ctx.save(); ctx.shadowColor = "#000"; ctx.shadowBlur = 10; ctx.textAlign = "center"; ctx.fillStyle = "#fff6e6"; ctx.font = `700 66px ${DISPLAY}`; ctx.fillText(left, W / 2, 76); ctx.restore();
   if (game.mode === "online") {
-    ctx.font = `500 16px ${BODY}`; ctx.fillStyle = net.ping > 150 ? "#ff9a4a" : "#a3968a"; ctx.fillText(`${Math.round(net.ping)} ms`, W / 2, 102);
-    if (game.stalled) { ctx.font = `700 34px ${DISPLAY}`; ctx.fillStyle = BONE; ctx.fillText("Waiting for the connection", W / 2, 330); }
+    ctx.textAlign = "center"; ctx.font = `500 ${16 * big}px ${BODY}`; ctx.fillStyle = net.ping > 150 ? "#ffb06a" : "#d3c6b5"; ctx.fillText(`${Math.round(net.ping)} ms`, W / 2, thumbs.on ? 190 : 172);
+    if (game.stalled) { ctx.font = `700 40px ${DISPLAY}`; ctx.fillStyle = BONE; ctx.fillText("Waiting for the connection", W / 2, 340); }
   }
   announce(official);
 }
 
-function announce(s) {
+// What the big words say right now, and how far they have come in, from 0 to 1
+function calling(s) {
   let text = "", t = 0;
-  if (s.phase === "intro") { const pt = s.pt - Sim.roundCall(s); if (pt < 0) return; [text, t] = [isFinal(s) ? "Final round" : `Round ${s.round}`, pt / 10]; }
+  if (s.phase === "intro") { const pt = s.pt - Sim.roundCall(s); if (pt < 0 || inVersus(s) || Sim.entranceOf(s) >= 0) return null; [text, t] = [isFinal(s) ? "Final round" : `Round ${s.round}`, pt / 10]; }
   else if (s.phase === "fight" && s.pt < FIGHT_SIGN) [text, t] = ["Fight", (s.pt + 1) / 6]; // appears, and is called, in the instant you can move
   else if (s.phase === "ko") {
     const timeUp = s.f[0].hp > 0 && s.f[1].hp > 0;
     if (s.pt > KO_CALL && s.pt < 118) [text, t] = [timeUp ? "Time" : s.winner < 0 ? "Double K.O." : "K.O.", (s.pt - KO_CALL) / 6];
     else if (s.pt >= 118) [text, t] = [s.winner < 0 ? "Draw" : `${CHARS[s.f[s.winner].char].name} wins`, (s.pt - 118) / 12];
   }
-  if (!text) return;
-  t = clamp(t, 0, 1);
-  const size = text.length > 12 ? 118 : 176;
+  return text && { text, t: clamp(t, 0, 1), y: s.phase === "ko" && s.pt >= 118 ? 572 : 280, size: text.length > 12 ? 128 : text.length > 8 ? 160 : 210 };
+}
+function announce(s) {
+  const now = calling(s); if (!now) return; const { text, t, y, size } = now;
   ctx.save();
-  ctx.translate(W / 2, s.phase === "ko" && s.pt >= 118 ? 572 : 262); ctx.scale(1.5 - 0.5 * t, 1.5 - 0.5 * t); ctx.globalAlpha = t;
-  // A single brushstroke behind the words
-  ctx.font = `700 ${size}px ${DISPLAY}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  const w = ctx.measureText(text).width / 2 + 90;
-  ctx.fillStyle = "rgba(12,6,9,.8)";
-  ctx.beginPath(); ctx.moveTo(-w, 14); ctx.quadraticCurveTo(-w * 0.5, -size * 0.52, w * 0.4, -size * 0.36); ctx.quadraticCurveTo(w * 0.8, -size * 0.3, w * 1.06, -4); ctx.quadraticCurveTo(w * 0.6, size * 0.4, -w * 0.2, size * 0.42); ctx.quadraticCurveTo(-w * 0.7, size * 0.42, -w, 14); ctx.fill();
-  ctx.fillStyle = text.includes("K.O.") ? "#e0372b" : BONE; ctx.fillText(text, 0, 0);
+  ctx.translate(W / 2, y); ctx.scale(1.5 - 0.5 * t, 1.5 - 0.5 * t); ctx.globalAlpha = t;
+  ctx.font = `700 ${size}px ${DISPLAY}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  ctx.shadowColor = "#000"; ctx.shadowBlur = 30 * hudCanvas.width / W; ctx.lineWidth = size * 0.09; ctx.strokeStyle = "#1a0605"; ctx.strokeText(text, 0, 0); ctx.shadowBlur = 0;
+  ctx.fillStyle = emberText(ctx, -size * 0.36, size * 0.7); ctx.fillText(text, 0, 0);
   ctx.restore();
+}
+// The words stand in fire. This is drawn under the display layer, so it can move while the words hold still.
+function drawCallFire(s) {
+  const now = calling(s); if (!now) return; const { text, t, y, size } = now;
+  ctx.font = `700 ${size}px ${DISPLAY}`; const w = ctx.measureText(text).width, n = Math.max(3, Math.round(w / (lavish() ? 46 : 95)));
+  ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < n; i++) flame(ctx, W / 2 + (i / (n - 1) - 0.5) * w, y + size * 0.34, size * (0.36 + (i * 7 % 5) * 0.035), { seed: i * 3 + 1, time: clock, alpha: t * 0.95 });
+  ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
 }
 
 // ===== 10. Fight control ====================================================
@@ -1060,10 +1168,10 @@ function nameCard(s, who) {
   ctx.save(); ctx.textBaseline = "alphabetic"; ctx.textAlign = who ? "right" : "left";
   if (k > 0) {
     ctx.globalAlpha = k; ctx.shadowColor = "#000"; ctx.shadowBlur = 16;
-    ctx.fillStyle = BONE; ctx.font = `700 92px ${DISPLAY}`; ctx.fillText(c.name, x + out, H - 118);
-    ctx.fillStyle = views[who].look.card; ctx.font = `700 25px ${BODY}`; ctx.fillText(c.title, x + out + (who ? -3 : 3), H - 84);
+    ctx.font = `700 108px ${DISPLAY}`; ctx.fillStyle = emberText(ctx, H - 190, 82); ctx.fillText(c.name, x + out, H - 118);
+    ctx.fillStyle = views[who].look.glow; ctx.font = `700 25px ${BODY}`; ctx.fillText(c.title, x + out + (who ? -3 : 3), H - 84);
   }
-  ctx.globalAlpha = 0.85; ctx.shadowBlur = 0; ctx.fillStyle = "#cfc3b3"; ctx.font = `500 18px ${BODY}`; ctx.textAlign = "center"; ctx.fillText("Press an attack button, Enter or click to skip", W / 2, H - 20);
+  ctx.globalAlpha = 0.85; ctx.shadowBlur = 0; ctx.fillStyle = "#e0d2be"; ctx.font = `500 ${thumbs.on ? 26 : 18}px ${BODY}`; ctx.textAlign = "center"; ctx.fillText(thumbs.on ? "Tap to skip" : "Press an attack button, Enter or click to skip", W / 2, H - 20);
   ctx.restore();
 }
 
@@ -1202,8 +1310,8 @@ function onSnapshot(msg) {
 
 // ===== 13. Screens ==========================================================
 
-const SCREENS = ["menu", "room", "wait", "select", "result", "pause"];
-let screen = "menu", level = 1;
+const SCREENS = ["title", "menu", "room", "wait", "select", "result", "pause"];
+let screen = "title", level = 1;
 
 function show(name) {
   screen = name;
@@ -1248,6 +1356,7 @@ function openSelect(mode) {
   show("select"); drawCards();
 }
 
+// On a phone nothing hovers, so the first tap shows a fighter and the button below the cards takes them
 const mySlot = () => (pick.mode === "online" ? net.room.slot : pick.turn);
 
 async function choose(char, lock) {
@@ -1283,6 +1392,7 @@ function drawCards() {
   $("selectTitle").textContent = online ? (pick.locked[slot] ? "Waiting for your opponent" : "Choose your fighter")
     : pick.mode === "ai" ? (pick.turn ? "Choose your opponent" : "Choose your fighter") : `Player ${Math.min(2, pick.turn + 1)}, choose your fighter`;
   const second = online || pick.turn >= 1;
+  $("lock").textContent = pick.locked[slot] && online ? "Waiting" : `Take ${CHARS[pick.chars[Math.min(1, slot)]].name}`; $("lock").disabled = online && pick.locked[slot];
   [...$("cards").children].forEach((el, i) => {
     el.classList.toggle("p1", pick.chars[0] === i);
     el.classList.toggle("p2", second && pick.chars[1] === i);
@@ -1304,8 +1414,8 @@ CHARS.forEach((c, i) => {
   el.style.setProperty("--c", LOOKS[i].card);
   el.innerHTML = `<img src="portraits/${c.id}.webp" alt="" draggable="false"><span>${c.name}</span><i class="badge one">P1</i><i class="badge two">P2</i>`;
   el.setAttribute("aria-label", `${c.name}, ${c.title}`);
-  el.addEventListener("mouseenter", () => { if (screen === "select" && !el.disabled) { choose(i, false); audio.play("tick"); } });
-  el.addEventListener("click", () => { if (screen === "select") choose(i, true); });
+  el.addEventListener("mouseenter", () => { if (!thumbs.on && screen === "select" && !el.disabled) { choose(i, false); audio.play("tick"); } });
+  el.addEventListener("click", () => { if (screen === "select") choose(i, !thumbs.on || pick.chars[mySlot()] === i); });
   $("cards").append(el);
 });
 
@@ -1323,24 +1433,76 @@ function pose(slot, char, alt, x, face, turn, size, won, y = 0) {
   v.body.effect((1 - v.grow) * 0.5, null, 0);
 }
 
-const hero = { list: [3, 7, 4, 0, 8, 9, 5, 1, 6, 2], n: Math.floor(Math.random() * 10), time: 0 };
-function updateMenus() {
-  hideBodies();
-  if (screen === "select") {
-    cam.x = 800; cam.y = 0; cam.z = 1.12;
-    const [a, b] = pick.chars, big = c => (c === 2 || c === 7 ? 1.75 : 1.95);
-    pose(0, a, false, 800 - 385, 1, 0.8, big(a), pick.locked[0], -40);
-    if (pick.mode === "online" || pick.turn >= 1) pose(1, b, a === b, 800 + 385, -1, 0.8, big(b), pick.locked[1], -40);
-  } else {
-    cam.x = 800 + Math.sin(clock * 0.003) * 14; cam.y = 0; cam.z = 1.12;
-    if (++hero.time > 420) { const next = (hero.n + 1) % 10; if (world3d.has(hero.list[next])) { hero.n = next; hero.time = 0; } }
-    let c = hero.list[hero.n]; if (!world3d.has(c)) { const k = hero.list.findIndex(x => world3d.has(x)); if (k < 0) return; hero.n = k; c = hero.list[k]; }
-    pose(1, c, false, 1096, -1, 0.75, c === 2 || c === 7 ? 1.95 : 2.2, false, -6);
-  }
+// Behind the title and the menus two fighters go at each other: a real fight, played by the computer on both sides, without a sound.
+const hero = { list: [3, 7, 4, 0, 8, 9, 5, 1, 6, 2], n: Math.floor(Math.random() * 10), time: 0, fight: null, veil: 1 };
+const SHOW_TICKS = 960; // 16 seconds, then the next two
+const center = () => (screen === "title" ? 0 : 268); // where on the screen the fight is, counted from the middle: the menu has the left side
+
+function nextShow() {
+  const ready = hero.list.filter(c => world3d.has(c)); if (ready.length < 2) return;
+  const a = ready[hero.n % ready.length], b = ready[(hero.n + 1) % ready.length]; hero.n += 3; hero.time = 0;
+  clearEffects(); hideBodies(); views = [makeView(a, 0, false), makeView(b, 1, false)]; koFlash = dim = bars = 0;
+  const s = Sim.createMatch(a, b), spot = screen === "title" ? 800 : 960; s.phase = "fight"; s.pt = 60;
+  s.f.forEach((f, i) => { f.x = spot + (i ? 190 : -190); f.meter = 60; Object.assign(views[i], { px: f.x, py: 0 }); });
+  hero.fight = { show: true, mode: "show", s, seen: new Set(), label: ["", ""], brains: [Sim.createAI(2), Sim.createAI(2)] };
+  [...$("duel").querySelectorAll("b")].forEach((el, i) => { el.textContent = CHARS[[a, b][i]].name; el.style.color = LOOKS[[a, b][i]].glow; });
 }
-function drawMenus() {
-  world3d.render(cam, clock, { dim: screen === "select" ? 0.4 : 0.2, fill: 1.15 });
-  bits = [];
+// The rest of the game asks `game` which fight is on. For the length of one call, it is this one.
+function inShow(fight, run) { const real = game; game = fight; audio.quiet = true; try { run(); } finally { game = real; audio.quiet = false; } }
+
+function tickShow() {
+  const over = ++hero.time > SHOW_TICKS || hero.fight && hero.fight.s.phase !== "fight" && hero.fight.s.pt > 150;
+  hero.veil = clamp(hero.veil + (over || !hero.fight ? 0.06 : -0.03), 0, 1);
+  if (!hero.fight || over && hero.veil >= 1) nextShow();
+  if (!hero.fight) return;
+  inShow(hero.fight, () => {
+    const s = game.s, [p, q] = s.f, mid = (p.x + q.x) / 2, home = screen === "title" ? 800 : 960;
+    if (s.phase !== "fight" && s.pt > 170) return; // it is dark by then
+    rememberPositions();
+    const events = Sim.step(s, game.brains[0](s, 0), game.brains[1](s, 1)); s.time = 3600;
+    const push = clamp((home - mid) * 0.02, -1.6, 1.6); if (s.phase === "fight" && !s.freeze) for (const o of [p, q, ...s.shots]) o.x += push; // keeps them on the open side of the menu
+    snapJumps(); events.forEach(showEvent); hearRushes(s); popups = []; shake *= 0.5;
+    for (let i = 0; i < 2; i++) updateView(views[i], s.f[i], s.freeze > 0);
+    updateEffects();
+    const z = clamp((screen === "title" ? 1150 : 760) / (Math.abs(p.x - q.x) + 385), 0.98, 1.5), half = W / 2 / cam.z;
+    cam.z += (z - cam.z) * 0.05; cam.y += (0 - cam.y) * 0.1; const x = clamp((p.x + q.x) / 2 - center() / cam.z, half - 40, Sim.WORLD_W - half + 40); cam.x += (x - cam.x) * 0.08;
+  });
+}
+
+function updateMenus() {
+  if (screen !== "select") return tickShow();
+  hero.fight = null; hideBodies(); updateEffects();
+  cam.x = 800; cam.y = 0; cam.z = 1.12; world3d.heat = lerp(world3d.heat, 1, 0.03);
+  const [a, b] = pick.chars, big = c => (c === 2 || c === 7 ? 1.75 : 1.95);
+  pose(0, a, false, 800 - 330, 1, -0.12, big(a), pick.locked[0], -40);
+  if (pick.mode === "online" || pick.turn >= 1) pose(1, b, a === b, 800 + 330, -1, -0.12, big(b), pick.locked[1], -40);
+}
+
+// Flames behind the name of the game. It is on the page above this layer, so the letters stand in the fire.
+function logoFire() {
+  const el = $(screen === "title" || screen === "menu" ? screen : "title").querySelector(".logo"); if (!el.offsetWidth) return;
+  const tall = el.offsetHeight, n = Math.round(el.offsetWidth / (lavish() ? 44 : 88)), up = clamp(clock / 50, 0, 1); ctx.globalCompositeOperation = "lighter";
+  for (const [row, base, size, a] of [[0, 0.52, 0.17, 0.8], [1, 0.98, 0.2, 0.9]]) for (let i = 0; i < n; i++) { const k = (i + 0.5) / n; if (row && k < 0.42) continue; flame(ctx, el.offsetLeft + k * el.offsetWidth, el.offsetTop + tall * base, tall * (size + (i * 7 % 5) * 0.02), { seed: i * 3 + row * 5, time: clock, alpha: up * a, tall: 0.9 + 0.3 * (i * 3 % 4) / 4 }); }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+}
+function drawMenus(alpha) {
+  if (screen === "select") {
+    world3d.render(cam, clock, { dim: 0.4, fill: 1.15 }); ctx.save(); world(); drawBits(); ctx.restore();
+    if (pick.mode === "online" || pick.turn >= 1) drawVs(640, 250, 1, 130);
+    return;
+  }
+  if (hero.fight) inShow(hero.fight, () => drawFight(game.s, alpha));
+  else world3d.render(cam, clock, { dim: 0.3 });
+  if (hero.veil > 0) { ctx.globalAlpha = hero.veil; ctx.fillStyle = "#080405"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+  if ($("help").hidden) logoFire();
+}
+
+// From the opening screen into the game. Browsers only allow sound, and a full screen, after a press like this one.
+function enter() {
+  if (screen !== "title") return;
+  audio.play("gong", { vary: 0 }); show("menu");
+  if (thumbs.on) { const page = document.documentElement; Promise.resolve(page.requestFullscreen && page.requestFullscreen({ navigationUI: "hide" })).then(() => window.screen.orientation.lock("landscape")).catch(() => { /* an iPhone, or not allowed here: the game turns itself instead */ }); }
+  const code = params.get("room"); if (code) { $("codeInput").value = code.slice(0, 4).toUpperCase(); joinRoom($("codeInput").value); }
 }
 
 // ----- Buttons and keys -----
@@ -1351,6 +1513,8 @@ const ACTIONS = {
   menu() { backToMenu(""); },
   ai() { openSelect("ai"); },
   local() { openSelect("local"); },
+  lock() { if (pick.turn < 2) choose(pick.chars[mySlot()], true); },
+  enter,
   help() { $("help").hidden = false; },
   closeHelp() { $("help").hidden = true; },
   pause() {
@@ -1404,6 +1568,7 @@ function setSound(on) {
   document.querySelectorAll("[data-sound]").forEach(b => b.classList.toggle("on", (b.dataset.sound === "on") === on));
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-sound]"); if (b) { setSound(b.dataset.sound === "on"); audio.play("click"); } });
+$("title").addEventListener("click", enter); // anywhere on it
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]");
   if (b) return ACTIONS[b.dataset.act]();
@@ -1423,6 +1588,7 @@ $("copyLink").addEventListener("click", async () => {
 });
 
 function onKey(e) {
+  if (screen === "title") { if (!/^(Shift|Control|Alt|Meta|F\d|Tab|Caps)/.test(e.code)) { e.preventDefault && e.preventDefault(); enter(); } return; }
   if (e.code === "KeyM") setSound(audio.muted);
   if (e.code === "KeyB") showBoxes = !showBoxes;
   if (e.code === "KeyP") { showSpeed = !showSpeed; $("speed").hidden = !showSpeed; }
@@ -1434,7 +1600,7 @@ function onKey(e) {
     return;
   }
   if (["menu", "result", "pause"].includes(screen) && ["ArrowUp", "ArrowDown", "KeyW", "KeyS"].includes(e.code) && $("help").hidden) {
-    const list = [...$(screen).querySelectorAll("button")].filter(b => !b.disabled), i = list.indexOf(document.activeElement), d = e.code === "ArrowUp" || e.code === "KeyW" ? -1 : 1;
+    const list = [...$(screen).querySelectorAll("button")].filter(b => !b.disabled && b.offsetWidth), i = list.indexOf(document.activeElement), d = e.code === "ArrowUp" || e.code === "KeyW" ? -1 : 1;
     list[(i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length)].focus();
   }
   if (screen === "select" && $("help").hidden) {
@@ -1463,6 +1629,10 @@ function tick() {
     updateCamera(s); updateHud(s); updateEffects();
     if (koFlash > 0) koFlash--;
   } else if (!game) updateMenus();
+  if (thumbs.on) {
+    const f = game && game.s.f[game.me || 0], s = game && game.s, up = fighting && !frozen && s.phase !== "over" && !inVersus(s) && Sim.entranceOf(s) < 0 && $("help").hidden;
+    thumbs.show(!!up, up ? Math.min(1, f.meter / Sim.SPECIAL_COST) : 0, up ? clamp(1 - f.heat / CHARS[f.char].fire.cool, 0, 1) : 0);
+  }
   tapped.clear();
 }
 
@@ -1484,11 +1654,11 @@ function frame(now) {
 }
 function render(alpha) {
   ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
-  if (game || fxDirty) { ctx.clearRect(0, 0, W, H); fxDirty = !!game; }
+  ctx.clearRect(0, 0, W, H);
   if (game) { drawFight(game.s, paused || game.hold ? 1 : alpha); drawHud(game.s, game.auth || game.s); }
-  else { drawMenus(); drawHud(null); }
+  else { drawMenus(alpha); drawHud(null); }
 }
-let fxDirty = true, showSpeed = false;
+let showSpeed = false;
 
 // ----- Graphics setting -----
 function setGraphics(mode) {
@@ -1502,6 +1672,5 @@ world3d.onLost = lost => { $("loading").textContent = "Restarting the graphics";
 
 world3d.onProgress = p => { $("progress").style.width = `${p * 100}%`; if (p >= 1) $("progress").hidden = true; };
 world3d.begin(CHARS.map(c => c.id), hero.list[hero.n]);
-show("menu");
-if (params.get("room")) { $("codeInput").value = params.get("room").slice(0, 4).toUpperCase(); joinRoom($("codeInput").value); }
+show("title");
 requestAnimationFrame(frame);

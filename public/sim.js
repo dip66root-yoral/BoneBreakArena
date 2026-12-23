@@ -21,14 +21,15 @@
   const DASH_TICKS = 20, TAP_TICKS = 14; // how long a dodge or dash lasts, and how quickly the second tap must follow
 
   // One input is a small number: each button is one bit.
-  const IN = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, LIGHT: 16, HEAVY: 32, SPECIAL: 64 };
-  const ATTACK_BITS = IN.LIGHT | IN.HEAVY | IN.SPECIAL;
+  const IN = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, LIGHT: 16, HEAVY: 32, SPECIAL: 64, FIRE: 128 };
+  const ATTACK_BITS = IN.LIGHT | IN.HEAVY | IN.SPECIAL | IN.FIRE;
 
   /*
    * Moves. startup/active/recover are in frames (60 = one second).
    * rank: a move that touches the opponent can be cancelled into a higher rank,
    *       which is how combos work: light > light > light > heavy > heavy > special.
    * y0/y1: how high the hitbox starts and ends above the feet.
+   * shot: throws something that flies on by itself. burn: sets them alight, which is only for show.
    * lunge: how fast the fighter drives forward, during the last `glide` frames before the strike.
    */
   const BASE = {
@@ -41,10 +42,19 @@
     heavy2: { startup: 13, active: 5, recover: 25, dmg: 88,  stun: 32, block: 18, kb: 9,  stop: 13, rank: 5, y0: 20,  y1: 210, heavy: true, lunge: 11, glide: 8, lift: 10 },
     long:   { startup: 19, active: 5, recover: 23, dmg: 98,  stun: 26, block: 17, kb: 13, stop: 12, rank: 4, y0: 35,  y1: 165, heavy: true, lunge: 15, glide: 10 },
     launch: { startup: 9,  active: 5, recover: 23, dmg: 80,  stun: 30, block: 15, kb: 3,  stop: 10, rank: 4, y0: 40,  y1: 215, heavy: true, lift: 16 },
+    fire:   { startup: 15, active: 1, recover: 21, dmg: 70,  stun: 22, block: 14, kb: 7,  stop: 7,  rank: 5, y0: 0,   y1: 0, heavy: true, shot: "flame", burn: true },
     airL:   { startup: 5,  active: 7, recover: 8,  dmg: 45,  stun: 17, block: 11, kb: 4,  stop: 4,  rank: 1, y0: 5,   y1: 105, air: true },
     airH:   { startup: 8,  active: 7, recover: 12, dmg: 88,  stun: 22, block: 16, kb: 9,  stop: 10, rank: 4, y0: -15, y1: 125, heavy: true, air: true },
   };
 
+  /*
+   * Fire is the long-range attack everyone has. It costs no meter, but the hands have to heat up again first:
+   * speed: how far it flies per frame, size: half its width, cool: frames until the next one, dmg: compared to the others.
+   */
+  const FIRE = {
+    jinzo: { speed: 14 }, morwen: { speed: 13, dmg: 1.1, cool: 125 }, magnarr: { speed: 10.5, size: 38, dmg: 1.12, cool: 180 }, nyx: { speed: 17, size: 21, dmg: 0.9 }, skade: { speed: 13 },
+    motley: { speed: 13.5 }, adisa: { speed: 15 }, brakka: { speed: 11.5, size: 34, dmg: 1.05, cool: 160 }, corvin: { speed: 12.5 }, suri: { speed: 15, size: 32, dmg: 1.08, cool: 115 },
+  };
   // reach = how far each hitbox extends from the fighter's middle.
   const CHARS = [
     {
@@ -121,12 +131,14 @@
   // Work out each fighter's final move list from the base moves and their stats.
   for (const c of CHARS) {
     const r = c.reach; // the newer moves reach a little past the ones they grow out of
+    c.fire = { size: 26, dmg: 1, cool: 145, ...FIRE[c.id] };
     r.l3 = r.l2 + 8; r.step = r.l2 + 14; r.heavy2 = r.heavy + 6; r.long = r.heavy + 14;
     c.moves = {};
     for (const k in BASE) {
       const m = { ...BASE[k], x0: 0, x1: c.reach[k] };
       m.startup = Math.max(4, Math.round(m.startup * c.tempo));
-      m.dmg = Math.round(m.dmg * c.power);
+      m.dmg = Math.round(m.dmg * c.power * (k === "fire" ? c.fire.dmg : 1));
+      if (m.shot) m.x1 = 0;
       c.moves[k] = m;
     }
     c.moves.special = { rank: 6, heavy: true, special: true, x0: 0, ...c.sp };
@@ -136,7 +148,8 @@
     return {
       char, x, y: 0, vx: 0, vy: 0, face, st: "idle", t: 0, move: "", seq: 0,
       contact: 0,            // this move so far: 0 touched nothing, 1 hit, 2 was blocked
-      hp: CHARS[char].hp, meter: 0, guard: MAX_GUARD, stun: 0, inv: 0,
+      hp: CHARS[char].hp, meter: 0, heat: 0, // heat: frames until fire can be thrown again
+      guard: MAX_GUARD, stun: 0, inv: 0,
       combo: 0, comboDmg: 0, // hits taken in the current combo
       launched: false, aired: false, fired: false,
       prev: 0, buf: 0, bufT: 0, wins: 0,
@@ -199,7 +212,7 @@
     if (p.kind === "blast") return p.t < 7 ? box(p.x - 72, p.x + 72, -130, 0) : null;
     if (p.kind === "bolt") return p.t >= BOLT_DELAY && p.t < BOLT_DELAY + 5 ? box(p.x - 38, p.x + 38, -420, 0) : null;
     if (p.kind === "cloud") return p.t > 8 ? box(p.x - 62, p.x + 62, -105, 0) : null;
-    const r = p.kind === "bomb" ? 16 : 30;
+    const r = p.kind === "bomb" ? 16 : p.kind === "flame" ? CHARS[p.char].fire.size : 30;
     return box(p.x - r, p.x + r, p.y - r, p.y + r);
   }
 
@@ -228,7 +241,7 @@
       }
       f.prev = inputs[i];
       if (pressed) {
-        f.buf = pressed & IN.SPECIAL ? IN.SPECIAL : pressed & IN.HEAVY ? IN.HEAVY : IN.LIGHT;
+        f.buf = pressed & IN.SPECIAL ? IN.SPECIAL : pressed & IN.FIRE ? IN.FIRE : pressed & IN.HEAVY ? IN.HEAVY : IN.LIGHT;
         f.bufT = 9;
       } else if (f.bufT > 0 && !s.freeze && --f.bufT === 0) f.buf = 0;
     }
@@ -266,6 +279,7 @@
     const f = s.f[i], o = s.f[1 - i], c = CHARS[f.char];
     f.t += dt;
     if (f.inv > 0) f.inv -= dt;
+    if (f.heat > 0) f.heat = Math.max(0, f.heat - dt);
     if (f.st !== "block" && f.guard < MAX_GUARD) f.guard = Math.min(MAX_GUARD, f.guard + 0.22 * dt);
     const dir = (input & IN.RIGHT ? 1 : 0) - (input & IN.LEFT ? 1 : 0);
 
@@ -374,6 +388,14 @@
         return false;
       }
       name = "special";
+    } else if (f.buf === IN.FIRE) {
+      if (inAir(f)) return false;
+      if (f.heat > 0) {
+        f.buf = f.bufT = 0;
+        events.push({ k: "cold", key: `cold:${i}:${s.frame}`, i });
+        return false;
+      }
+      name = "fire";
     } else if (inAir(f)) name = f.buf === IN.LIGHT ? "airL" : "airH";
     else {
       const toward = !!(input & (f.face > 0 ? IN.RIGHT : IN.LEFT)), down = !!(input & IN.DOWN);
@@ -391,6 +413,7 @@
       f.meter -= SPECIAL_COST;
       s.freeze = 24; // dramatic pause while the camera zooms in
     }
+    if (m.burn) f.heat = CHARS[f.char].fire.cool;
     events.push({ k: m.special ? "special" : "swing", key: `start:${i}:${f.seq}`, i, char: f.char, heavy: !!m.heavy });
     return true;
   }
@@ -417,9 +440,10 @@
     if (m.shot && !f.fired && f.t >= m.startup) {
       f.fired = true;
       const add = (x, y, vx, life, dir, vy = 0) =>
-        s.shots.push({ id: s.nextId++, own: i, char: f.char, kind: m.shot, x, y, vx, vy, dir, life, t: 0, seq: f.seq });
+        s.shots.push({ id: s.nextId++, own: i, char: f.char, kind: m.shot, move: f.move, x, y, vx, vy, dir, life, t: 0, seq: f.seq });
       const inside = x => Math.max(WALL, Math.min(WORLD_W - WALL, x)), dist = Math.abs(o.x - f.x);
-      if (m.shot === "orb") add(f.x + f.face * 70, -100, f.face * 12, 100, f.face);
+      if (m.shot === "flame") add(f.x + f.face * 66, -104, f.face * CHARS[f.char].fire.speed, 130, f.face);
+      else if (m.shot === "orb") add(f.x + f.face * 70, -100, f.face * 12, 100, f.face);
       else if (m.shot === "frost") add(f.x + f.face * 70, -95, f.face * 8.5, 80, f.face);
       else if (m.shot === "bomb") add(f.x + f.face * 40, -125, f.face * Math.max(3, Math.min(15, (dist - 40) / 32)), 90, f.face, -9); // aimed to land near them
       else if (m.shot === "bolt") add(inside(o.x + o.vx * 6), 0, 0, BOLT_DELAY + 12, f.face);
@@ -479,7 +503,7 @@
     if (right.x > WORLD_W - WALL) { left.x -= right.x - (WORLD_W - WALL); right.x = WORLD_W - WALL; }
   }
 
-  const flies = p => p.kind === "orb" || p.kind === "frost" || p.kind === "bomb";
+  const flies = p => p.kind === "flame" || p.kind === "orb" || p.kind === "frost" || p.kind === "bomb";
 
   function updateShots(s, dt, events) {
     for (const p of s.shots) {
@@ -516,7 +540,7 @@
         const sb = shotBox(p), h = sb && hurt.find(r => overlap(sb, r));
         if (!h) continue;
         if (p.kind === "bomb") { explode(s, p, events); continue; }
-        hits.push({ i, m: CHARS[p.char].moves.special, dir: p.dir, seq: p.seq, a: sb, b: h, guard: canBlock(o), shot: true });
+        hits.push({ i, m: CHARS[p.char].moves[p.move], dir: p.dir, seq: p.seq, a: sb, b: h, guard: canBlock(o), shot: true });
         // Both halves of a shockwave count as one attack.
         for (const q of s.shots) if (q.own === i && q.seq === p.seq) { q.spent = 1; if (flies(q) || q.kind === "wave") q.life = 0; }
       }
@@ -534,7 +558,7 @@
     // The spark goes in the middle of where the two boxes overlap.
     const x = (Math.max(h.a.l, h.b.l) + Math.min(h.a.r, h.b.r)) / 2;
     const y = (Math.max(h.a.t, h.b.t) + Math.min(h.a.b, h.b.b)) / 2;
-    const ev = { key: `hit:${h.i}:${h.seq}`, i: h.i, x, y, dir: h.dir, heavy: !!m.heavy, special: !!m.special, char: f.char };
+    const ev = { key: `hit:${h.i}:${h.seq}`, i: h.i, x, y, dir: h.dir, heavy: !!m.heavy, special: !!m.special, burn: !!m.burn, char: f.char };
     if (!h.shot) f.contact = h.guard ? 2 : 1;
 
     if (h.guard) {
@@ -654,6 +678,7 @@
         else if (f.move === "launch") { hold = IN.UP; wait = 6; }
         else if ((f.move === "heavy" || f.move === "long") && Math.random() < 0.7) tap(IN.HEAVY);
         else if (f.meter >= SPECIAL_COST) tap(IN.SPECIAL);
+        else if (f.heat <= 0) tap(IN.FIRE);
       } else if (f.st === "jump" && !f.aired && dist < c.reach.airH && f.vy > -9 && !gap) {
         tap(Math.random() < 0.5 ? IN.HEAVY : IN.LIGHT);
       }
@@ -671,6 +696,8 @@
           hold = dist < 170 ? away : dist > 240 ? toward : 0;
         } else if (f.meter >= SPECIAL_COST && rnd < L.special * 0.3 && dist > (c.id === "suri" ? 0 : 110) && dist < sensible[c.id]) {
           tap(IN.SPECIAL);
+        } else if (f.heat <= 0 && dist > 300 && rnd < L.special * 0.55) {
+          tap(IN.FIRE);
         } else if (dist < c.reach.l1 + 18) {
           if (rnd < L.attack) {
             const r = Math.random();
