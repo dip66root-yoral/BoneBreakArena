@@ -53,7 +53,9 @@ To feel what a slow connection is like, add `?lag=100` to the address. It delays
 | Heavy attack | G | L or numpad 2 |
 | Special (half the meter) | H | ; or numpad 3 |
 
-Alone or online, either set works. Gamepads work too. Esc pauses, M mutes, B shows the hitboxes.
+Alone or online, either set works. Gamepads work too. Esc, Start on a gamepad or the button under the clock pauses, M mutes, B shows the hitboxes.
+
+Online, a pause stops the fight for both players. Each has two pauses in a match, and a pause ends by itself after 30 seconds.
 
 - Full combo: light, light, light, heavy, heavy. Special also works after the first heavy
 - Long attack: forward + heavy
@@ -80,7 +82,8 @@ Alone or online, either set works. Gamepads work too. Esc pauses, M mutes, B sho
 | `tools/` | Sculpts the fighters and draws the courtyard. Only needed to change how they look (see `tools/bake.mjs`) |
 | `public/audio-manager.js` | Plays and mixes the sounds: layered hits, combo pitch, K.O. slow motion, compressor and limiter |
 | `public/announcer.js` | The announcer. Plays the recordings in `public/voice/` (K.O., Perfect and Draw are a computer voice made with Kokoro), and uses the browser's own speech for any line without one (see `HOW-TO.txt` there) |
-| `public/sounds.js` | Makes every sound from numbers, no recordings |
+| `public/sounds.js` | Makes every sound effect from numbers, no recordings |
+| `public/music/` | The background music, composed by `tools/music.mjs`. How loud it is: `MUSIC` in `public/audio-manager.js` |
 | `public/game.js` | Keyboard, effects, health bars, menus and online smoothing |
 | `public/portraits/` | The small pictures in the menus |
 | `public/index.html`, `public/style.css` | The menus and how they look |

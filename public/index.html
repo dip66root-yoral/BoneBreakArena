@@ -75,8 +75,11 @@
       </div>
     </section>
 
+    <button id="pauseButton" data-act="pause" aria-label="Pause" title="Pause (Esc)" hidden><i></i><i></i></button>
+
     <section id="pause" class="screen" hidden>
       <h2 id="pauseTitle">Paused</h2>
+      <p id="pauseText" role="status"></p>
       <button class="solid" data-act="resume">Back to the fight</button>
       <button class="solid dim" data-act="help">Controls and combos</button>
       <button class="solid dim" data-act="quit">Leave the fight</button>
@@ -110,7 +113,7 @@
         <li><b>Launcher:</b> hold down and press heavy. If it hits, jump and strike them in the air.</li>
         <li><b>Block too much</b> and your guard breaks, leaving you open.</li>
       </ul>
-      <p><kbd>Esc</kbd> pause &nbsp; <kbd>M</kbd> sound &nbsp; <kbd>B</kbd> show hitboxes &nbsp; <kbd>P</kbd> show speed</p>
+      <p><kbd>Esc</kbd> or the button under the clock: pause &nbsp; <kbd>M</kbd> sound &nbsp; <kbd>B</kbd> show hitboxes &nbsp; <kbd>P</kbd> show speed</p>
       <button class="solid" data-act="closeHelp">Close</button>
     </section>
 

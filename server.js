@@ -16,6 +16,9 @@ const TICK_MS = 1000 / 60;
 const SNAPSHOT_EVERY = 3;       // ticks between updates sent to the players
 const MAX_INPUTS_AHEAD = 120;   // ignore button presses claiming to be from the far future
 const MAX_ROOMS = 500;
+const PAUSES = 2;               // how often each player may pause an online match
+const PAUSE_MS = 30000;         // the longest one pause lasts, so nobody can hold the other there
+const RESUME_MS = 3000;         // the countdown before the fight goes on
 const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no I, O, 0 or 1: easy to misread
 
 const app = express();
@@ -41,6 +44,7 @@ function createRoom(isPrivate) {
     code, isPrivate, phase: "waiting", players: [null, null],
     picks: [{ char: 0, locked: false }, { char: 3, locked: false }],
     rematch: [false, false], match: 0, state: null, inputs: null, events: [],
+    pauses: [PAUSES, PAUSES], pause: null, // pause: { by: which player, until: when it ends }
   };
   rooms.set(code, room);
   return room;
@@ -87,7 +91,15 @@ function startMatch(room) {
   room.state = Sim.createMatch(room.picks[0].char, room.picks[1].char);
   room.inputs = [0, 1].map(() => ({ byFrame: new Map(), last: 0, late: 0, newest: 0 }));
   room.events = [];
+  room.pauses = [PAUSES, PAUSES];
+  room.pause = null;
   io.to(room.code).emit("start", { match: room.match, chars: room.picks.map(p => p.char) });
+}
+
+// Tells both players how long the pause still lasts. No time left means the fight goes on.
+function sendPause(room) {
+  const left = room.pause ? Math.max(0, room.pause.until - performance.now()) : 0;
+  io.to(room.code).emit("pause", { m: room.match, by: room.pause ? room.pause.by : -1, left, pauses: room.pauses });
 }
 
 // ---- Messages from players -------------------------------------------------
@@ -152,6 +164,19 @@ io.on("connection", socket => {
     }
   });
 
+  // The fight stands still for both. Only the player who paused can end it early, and it always ends by itself.
+  socket.on("pause", on => {
+    const room = socket.data.room, slot = socket.data.slot;
+    if (!room || room.phase !== "fight") return;
+    if (on && !room.pause && room.pauses[slot] > 0) {
+      room.pauses[slot]--;
+      room.pause = { by: slot, until: performance.now() + PAUSE_MS };
+    } else if (!on && room.pause && room.pause.by === slot) {
+      room.pause.until = Math.min(room.pause.until, performance.now() + RESUME_MS);
+    } else return;
+    sendPause(room);
+  });
+
   socket.on("rematch", () => {
     const room = socket.data.room;
     if (!room || room.phase !== "over") return;
@@ -205,7 +230,15 @@ setInterval(() => {
   last = now;
   while (owed >= TICK_MS) {
     owed -= TICK_MS;
-    for (const room of rooms.values()) if (room.phase === "fight") tickRoom(room);
+    for (const room of rooms.values()) {
+      if (room.phase !== "fight") continue;
+      if (room.pause) {
+        if (now < room.pause.until) continue;
+        room.pause = null;
+        sendPause(room);
+      }
+      tickRoom(room);
+    }
   }
 }, 5);
 

@@ -82,6 +82,14 @@ function readPad(index) {
          (on(2) ? IN.LIGHT : 0) | (on(3) ? IN.HEAVY : 0) | (on(1) || on(5) ? IN.SPECIAL : 0);
 }
 
+// Start on a gamepad pauses, and goes on again
+let startHeld = false;
+function readStart() {
+  const now = !!navigator.getGamepads && [...navigator.getGamepads()].some(p => p && p.buttons[9] && p.buttons[9].pressed);
+  if (now && !startHeld && game && (screen === null || screen === "pause")) onKey({ code: "Escape" });
+  startHeld = now;
+}
+
 const readSolo = () => readKeys(0) | readKeys(1) | readPad(0);
 const readPlayer = i => readKeys(i) | readPad(i);
 
@@ -794,12 +802,14 @@ const faces = CHARS.map(c => Object.assign(new Image(), { src: `portraits/${c.id
 // The display layer is a separate canvas that is only redrawn when something on it changed.
 function drawHud(s, official) {
   const hide = !s || inVersus(s) || Sim.entranceOf(s) >= 0;
-  const key = hide ? "none" : JSON.stringify([s.f.map((f, i) => [f.char, f.hp, Math.round(hudLag[i] * 300), Math.round(f.meter * 2), Math.round(f.guard), f.wins, views[i].flash > 0, views[i].nometer, f.hp / CHARS[f.char].hp < 0.25 && clock % 30 < 15]),
-    hudCombo.map(c => c.life > 0 && [c.count, c.dmg, Math.round((c.pop || 0) * 12), Math.min(20, c.life)]), Math.ceil(official.time / 60), game.label, game.mode === "online" && [Math.round(net.ping / 5), game.stalled], announcing(official), faces.filter(f => f.complete).length, document.fonts.status]);
+  const count = game && game.hold && screen === null ? Math.max(1, pauseLeft()) : 0; // an online pause is about to end
+  const key = count + (hide ? "none" : JSON.stringify([s.f.map((f, i) => [f.char, f.hp, Math.round(hudLag[i] * 300), Math.round(f.meter * 2), Math.round(f.guard), f.wins, views[i].flash > 0, views[i].nometer, f.hp / CHARS[f.char].hp < 0.25 && clock % 30 < 15]),
+    hudCombo.map(c => c.life > 0 && [c.count, c.dmg, Math.round((c.pop || 0) * 12), Math.min(20, c.life)]), Math.ceil(official.time / 60), game.label, game.mode === "online" && [Math.round(net.ping / 5), game.stalled], announcing(official), faces.filter(f => f.complete).length, document.fonts.status]));
   if (key === hudKey) return;
   hudKey = key; ctx = hudCtx;
   ctx.setTransform(hudCanvas.width / W, 0, 0, hudCanvas.height / H, 0, 0); ctx.clearRect(0, 0, W, H);
   if (!hide) paintHud(s, official);
+  if (count) { ctx.save(); ctx.textAlign = "center"; ctx.shadowColor = "#000"; ctx.shadowBlur = 24; ctx.font = `700 200px ${DISPLAY}`; ctx.fillStyle = BONE; ctx.fillText(count, W / 2, 420); ctx.restore(); }
   ctx = fxCtx;
 }
 const FIGHT_SIGN = 36, KO_CALL = 16; // how long "Fight" stays up, and how long after the final blow "K.O." lands
@@ -1060,7 +1070,8 @@ function nameCard(s, who) {
 // Enter, Space or a click also skip: they are passed on as a light attack
 let skipPress = false;
 const askSkip = () => { if (game && screen === null && Sim.entranceOf(game.s) >= 0) skipPress = true; };
-addEventListener("pointerdown", askSkip);
+addEventListener("pointerdown", e => { if (!(e.target.closest && e.target.closest("#pauseButton"))) askSkip(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) audio.setMood("away"); }); // no pictures are drawn in a hidden tab, so tick() cannot do this
 addEventListener("keydown", e => { if (["Enter", "Space", "NumpadEnter"].includes(e.code) && !e.repeat) askSkip(); });
 const skipBit = () => { const b = skipPress ? IN.LIGHT : 0; skipPress = false; return b; };
 
@@ -1089,6 +1100,7 @@ function connect() {
   on("room", onRoom);
   on("start", onStart);
   on("snap", onSnapshot);
+  on("pause", onPause);
   on("opponentLeft", () => { net.room = null; backToMenu("Your opponent left."); });
   setInterval(() => {
     if (!s.connected) return;
@@ -1110,7 +1122,7 @@ async function onStart({ match, chars }) {
   try { await loadFighters(chars); } catch { return quit(); }
   if (!net.room) return;
   const me = net.room.slot;
-  newFight("online", chars, { me, match, auth: null, log: new Map(), theirs: 0, speed: 1, ahead: 3, stalled: false, label: me ? ["", "You"] : ["You", ""] });
+  newFight("online", chars, { me, match, auth: null, log: new Map(), theirs: 0, speed: 1, ahead: 3, stalled: false, hold: null, pauses: 2, label: me ? ["", "You"] : ["You", ""] });
   show(null);
 }
 
@@ -1133,6 +1145,35 @@ function tickOnline() {
   snapJumps();
   events.forEach(showEvent);
 }
+
+/*
+ * An online pause belongs to the server: it stops the fight for both and says how long that lasts, so nobody gets
+ * out of step. Each player has a few pauses in a match, and every pause ends by itself.
+ */
+const COUNTDOWN = 3; // the last seconds are counted down over the fight
+const pauseLeft = () => (game && game.hold ? Math.max(0, Math.ceil((game.hold.until - performance.now()) / 1000)) : 0);
+
+function onPause({ m, by, left, pauses }) {
+  if (!game || game.mode !== "online" || m !== game.match) return;
+  game.pauses = pauses[game.me];
+  game.hold = left > 0 ? { by, until: performance.now() + left } : null;
+  if (game.hold && left > COUNTDOWN * 1000) { if (screen === null) openPause(); }
+  else if (screen === "pause") { paused = false; show(null); } // the help, if open, closes too
+  updatePause();
+}
+
+// The words and buttons of the pause screen
+function updatePause() {
+  if (!game || screen !== "pause") return;
+  const online = game.mode === "online", mine = game.hold && game.hold.by === game.me, left = pauseLeft(), n = game.pauses;
+  if (game.hold && left <= COUNTDOWN) { paused = false; return show(null); }
+  const text = !online ? "" : mine ? `The fight goes on by itself in ${left} seconds. You can pause ${n ? "one more time" : "no more"} in this match.` : game.hold ? `Your opponent paused. The fight goes on within ${left} seconds.` : n ? "" : "You have used your pauses in this match, so your opponent can still hit you.";
+  $("pauseTitle").textContent = online && !game.hold && !n ? "The fight goes on" : "Paused";
+  if ($("pauseText").textContent !== text) $("pauseText").textContent = text;
+  document.querySelector('[data-act="resume"]').hidden = !!game.hold && !mine;
+}
+
+function openPause() { paused = true; show("pause"); updatePause(); }
 
 function onSnapshot(msg) {
   if (!game || game.mode !== "online" || msg.m !== game.match) return;
@@ -1312,7 +1353,15 @@ const ACTIONS = {
   local() { openSelect("local"); },
   help() { $("help").hidden = false; },
   closeHelp() { $("help").hidden = true; },
-  resume() { paused = false; show(null); },
+  pause() {
+    if (!game || screen !== null || game.hold) return;
+    if (game.mode === "online" && game.pauses) send("pause", true);
+    openPause();
+  },
+  resume() {
+    if (game.hold) { if (game.hold.by === game.me) send("pause", false); return; } // the server starts the countdown for both
+    paused = false; show(null);
+  },
   quit,
   rematch() {
     if (game.mode !== "online") return openSelect(game.mode);
@@ -1379,11 +1428,8 @@ function onKey(e) {
   if (e.code === "KeyP") { showSpeed = !showSpeed; $("speed").hidden = !showSpeed; }
   if (e.code === "Escape") {
     if (!$("help").hidden) return ACTIONS.closeHelp();
-    if (screen === null) {
-      paused = true;
-      $("pauseTitle").textContent = game.mode === "online" ? "The fight goes on" : "Paused";
-      show("pause");
-    } else if (screen === "pause") ACTIONS.resume();
+    if (screen === null) ACTIONS.pause();
+    else if (screen === "pause") ACTIONS.resume();
     else if (screen === "wait" || screen === "select" || screen === "room") quit();
     return;
   }
@@ -1404,7 +1450,10 @@ function onKey(e) {
 
 function tick() {
   clock++;
-  const frozen = game && paused && game.mode !== "online";
+  readStart(); updatePause();
+  const frozen = game && (game.hold || paused && game.mode !== "online"), fighting = !!game && screen === null;
+  audio.setMood(document.hidden ? "away" : fighting && !frozen ? "fight" : "menu");
+  if ($("pauseButton").hidden === (fighting && !frozen)) $("pauseButton").hidden = !(fighting && !frozen);
   if (game && !frozen) {
     tickFight();
     const s = game.s;
@@ -1436,7 +1485,7 @@ function frame(now) {
 function render(alpha) {
   ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
   if (game || fxDirty) { ctx.clearRect(0, 0, W, H); fxDirty = !!game; }
-  if (game) { drawFight(game.s, paused ? 1 : alpha); drawHud(game.s, game.auth || game.s); }
+  if (game) { drawFight(game.s, paused || game.hold ? 1 : alpha); drawHud(game.s, game.auth || game.s); }
   else { drawMenus(); drawHud(null); }
 }
 let fxDirty = true, showSpeed = false;

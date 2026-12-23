@@ -98,6 +98,12 @@ nav > button:hover::before, nav > button:focus-visible::before { transform: none
 .right .stat i { background: repeating-linear-gradient(270deg, transparent 0 calc(20% - 3px), var(--ink) calc(20% - 3px) 20%), linear-gradient(var(--c) 0 0) 100% / calc(var(--v) * 20%) 100% no-repeat #ffffff26; }
 .info.locked h3 { color: var(--ember); }
 
+/* Pause */
+#pauseButton { position: absolute; left: 616px; top: 112px; width: 48px; height: 40px; display: flex; align-items: center; justify-content: center; gap: 7px; background: rgb(10 7 8 / .72); border: 2px solid var(--iron); transition: background .14s, border-color .14s; }
+#pauseButton i { width: 6px; height: 18px; background: var(--bone); }
+#pauseButton:hover, #pauseButton:focus-visible { background: #8d1712; border-color: #cf3527; }
+#pauseText:empty { display: none; }
+
 #result { background: linear-gradient(transparent 30%, rgb(8 4 6 / .92) 82%); justify-content: flex-end; padding-bottom: 54px; }
 #result h1 { font-size: 170px; text-shadow: 0 6px 30px #000; }
 

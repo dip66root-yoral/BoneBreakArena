@@ -5,6 +5,7 @@
  *
  *   fight sounds -> slow-motion filter -+-> master volume -> soft low-pass -> compressor -> limiter -> speakers
  *   menu and match cues ----------------+      (and a little of each goes through the temple's echo)
+ *   background music -------------------+
  *
  * In here, `power` runs 0 to 1, `pan` runs -1 (left) to 1 (right), and `throat` is a fighter's own depth.
  * The announcer lives in announcer.js.
@@ -20,18 +21,22 @@
   // How much of each sound is heard in the temple's echo. Light hits, blocks and swings stay dry and tight.
   const ECHO = { thump: 0.05, crunch: 0.12, breakguard: 0.2, gong: 0.35, drums: 0.3, versus: 0.35, fight: 0.3, sting: 0.3, confirm: 0.2, drop: 0.5, ko: 0.35, kocall: 0.4, thunder: 0.35, boom: 0.3, slap: 0, slap2: 0, wood: 0, whoosh: 0, huff: 0, land: 0, tick: 0, click: 0.05, back: 0.05 }, SPECIAL_ECHO = 0.2;
 
+  // The background music: two recordings that run side by side, and how loud each is in the menus and under a fight.
+  // tools/music.mjs makes them. `pad` is the bit before and after the part that repeats, `length` the part itself.
+  const MUSIC = { pad: 0.3, length: 160 / 3, menu: { temple: 0.1, drums: 0.05 }, fight: { temple: 0.045, drums: 0.06 }, away: { temple: 0, drums: 0 } };
+
   class AudioManager {
     constructor() {
-      this.ctx = null; this.kept = {}; this.last = {}; this.live = new Set(); this.played = [];
+      this.ctx = null; this.kept = {}; this.last = {}; this.live = new Set(); this.played = []; this.mood = "menu"; this.songs = null; this.tries = 0;
       try { this.muted = localStorage.getItem("sound") === "off"; } catch { this.muted = false; } // storage can be switched off
     }
 
     // Browsers only allow sound after a click or a key, so this is called on every one of them.
     wake() {
-      if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); return; }
+      if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); this.startMusic(); return; }
       const C = root.AudioContext || root.webkitAudioContext; if (!C) return;
       try { this.connect(new C()); } catch { this.ctx = null; return; }
-      this.prepare();
+      this.prepare(); this.startMusic();
     }
 
     connect(ctx) {
@@ -46,6 +51,7 @@
       this.echo = ctx.createConvolver(); this.echo.buffer = this.temple(1.5);
       // Straight up to 0.8, then it bends, so even the first instant of a huge hit cannot go past full volume
       last.curve = Float32Array.from({ length: 4097 }, (_, i) => { const x = i / 2048 - 1, a = Math.abs(x); return Math.sign(x) * (a < 0.8 ? a : 0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18)); });
+      this.music = ctx.createGain(); this.music.connect(this.master);
       this.fight.connect(this.slow); this.slow.connect(this.master); this.cues.connect(this.master);
       this.echo.connect(this.slow); this.master.connect(soft); soft.connect(glue); glue.connect(this.trim); this.trim.connect(limiter); limiter.connect(last); last.connect(ctx.destination);
       this.limiter = limiter;
@@ -91,8 +97,30 @@
     }
     stop(one) { this.live.delete(one); const t = this.ctx.currentTime; one.g.gain.setTargetAtTime(0, t, 0.008); try { one.s.stop(t + 0.05); } catch { /* it had ended */ } }
 
+    // ----- Background music -----
+
+    // Fetched once there is sound to play it with, so it never holds up the start of the game
+    async startMusic() {
+      const { ctx } = this; if (!ctx || this.muted || this.songs || this.tries > 2) return;
+      const songs = (this.songs = {});
+      try {
+        const names = Object.keys(MUSIC.menu), clips = await Promise.all(names.map(async n => { const r = await fetch(`music/${n}.mp3`); if (!r.ok) throw new Error(n); return ctx.decodeAudioData(await r.arrayBuffer()); }));
+        const at = ctx.currentTime + 0.05;
+        names.forEach((n, i) => {
+          const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = clips[i]; s.loop = true; s.loopStart = MUSIC.pad; s.loopEnd = MUSIC.pad + MUSIC.length;
+          g.gain.value = 0; s.connect(g); g.connect(this.music); s.start(at, MUSIC.pad); songs[n] = g.gain;
+        });
+        this.mix(1.2);
+      } catch { this.songs = null; this.tries++; } // no music is no reason to stop the game; the next press tries again
+    }
+    // Which mix is playing: "menu", "fight" (softer, more drums) or "away" (the tab is hidden)
+    setMood(mood) { if (mood === this.mood) return; this.mood = mood; this.mix(mood === "away" ? 0.1 : 0.7); }
+    mix(slowness) { for (const n in this.songs) { const g = this.songs[n], t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(MUSIC[this.mood][n], t, slowness); } }
+    // Makes room for something more important, then comes back
+    duck(level, seconds, back) { const { gain } = this.music, t = this.ctx.currentTime; gain.cancelScheduledValues(t); gain.setTargetAtTime(level, t, 0.06); gain.setTargetAtTime(1, t + seconds, back); }
+
     mute(off) {
-      this.muted = off;
+      this.muted = off; if (!off) this.startMusic();
       if (this.ctx) {
         const { gain } = this.master, t = this.ctx.currentTime; gain.cancelScheduledValues(t); gain.setTargetAtTime(off ? 0 : 1, t, 0.01); // a tiny fade, so it does not pop
         if (off) for (const one of [...this.live]) this.stop(one); // or old echoes would come back when it is turned on again
@@ -125,13 +153,14 @@
 
     // ----- The match -----
     round() { this.play("gong", { vary: 0 }); this.play("drums", { vary: 0, delay: 0.35 }); }
-// The fight and its echo get a little quieter while the announcer talks
-    stepBack(seconds) { if (!this.ctx) return; const { gain } = this.fight, t = this.ctx.currentTime; gain.cancelScheduledValues(t); gain.setTargetAtTime(0.6, t, 0.04); gain.setTargetAtTime(1, t + seconds, 0.15); }
+    // The fight, its echo and the music get a little quieter while the announcer talks
+    stepBack(seconds) { if (!this.ctx) return; const { gain } = this.fight, t = this.ctx.currentTime; gain.cancelScheduledValues(t); gain.setTargetAtTime(0.6, t, 0.04); gain.setTargetAtTime(1, t + seconds, 0.15); this.duck(0.55, seconds, 0.4); }
     confirm() { this.play("confirm", { vary: 0.02 }); }
     // The final blow: everything already sounding slows down and goes under water, then the bass falls away beneath it
     ko(slowSeconds) {
       const { ctx } = this; if (!ctx) return;
       if (!slowSeconds) return void this.play("gong", { rate: 0.8, vary: 0 }); // time ran out: no slow motion
+      this.duck(0.1, slowSeconds * 1.2, 0.8);
       const { frequency } = this.slow, t = ctx.currentTime;
       frequency.cancelScheduledValues(t); frequency.setValueAtTime(Math.max(200, frequency.value), t); frequency.exponentialRampToValueAtTime(380, t + 0.16);
       frequency.setValueAtTime(380, t + slowSeconds * 0.75); frequency.exponentialRampToValueAtTime(OPEN, t + slowSeconds * 1.15);
@@ -143,6 +172,6 @@
     // A new fight starts with clear sound, even if the last one was left in slow motion
     clear() { if (!this.ctx) return; for (const one of [...this.live]) if (one.to !== this.cues) this.stop(one); const f = this.slow.frequency; f.cancelScheduledValues(0); f.setTargetAtTime(OPEN, this.ctx.currentTime, 0.01); }
   }
-  AudioManager.LEVEL = LEVEL;
+  AudioManager.LEVEL = LEVEL; AudioManager.MUSIC = MUSIC;
   root.AudioManager = AudioManager;
 })(globalThis);
