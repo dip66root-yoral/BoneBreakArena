@@ -23,19 +23,19 @@
 
   // The background music: two recordings that run side by side, and how loud each is in the menus and under a fight.
   // tools/music.mjs makes them. `pad` is the bit before and after the part that repeats, `length` the part itself.
-  const MUSIC = { pad: 0.3, length: 160 / 3, menu: { temple: 0.1, drums: 0.05 }, fight: { temple: 0.045, drums: 0.06 }, away: { temple: 0, drums: 0 } };
+  const MUSIC = { pad: 0.3, length: 160 / 3, menu: { temple: 0.17, drums: 0.085 }, fight: { temple: 0.065, drums: 0.085 }, away: { temple: 0, drums: 0 } };
 
   class AudioManager {
     constructor() {
       this.ctx = null; this.kept = {}; this.last = {}; this.live = new Set(); this.played = []; this.mood = "menu"; this.songs = null; this.tries = 0; this.pressed = false; this.quiet = false;
-      try { this.muted = localStorage.getItem("sound") === "off"; } catch { this.muted = false; } // storage can be switched off
+      this.muted = false; this.level = 0; this.still = 0; this.clock = -1; this.restarts = 0; // every visit starts with sound on: one slip on the M key must not silence the game for good
     }
 
     // Browsers only allow sound after a click or a key, so this is called on every one of them (pressed: true), and once
     // at the very start: then everything is ready, and the music begins in the instant sound is allowed.
     wake(pressed) {
       if (pressed) this.pressed = true;
-      if (this.ctx) { if (this.ctx.state !== "running" && pressed) this.ctx.resume(); this.startMusic(); return; }
+      if (this.ctx) { if (this.ctx.state !== "running" && pressed) this.ctx.resume().catch(() => {}); this.startMusic(); return; }
       const C = root.AudioContext || root.webkitAudioContext; if (!C) return;
       try { this.connect(new C()); } catch { this.ctx = null; return; }
       this.prepare(); this.startMusic();
@@ -56,7 +56,25 @@
       this.music = ctx.createGain(); this.music.connect(this.master);
       this.fight.connect(this.slow); this.slow.connect(this.master); this.cues.connect(this.master);
       this.echo.connect(this.slow); this.master.connect(soft); soft.connect(glue); glue.connect(this.trim); this.trim.connect(limiter); limiter.connect(last); last.connect(ctx.destination);
+      this.ear = ctx.createAnalyser(); this.ear.fftSize = 1024; this.heard = new Float32Array(1024); last.connect(this.ear); // listens to exactly what leaves the game
       this.limiter = limiter;
+    }
+
+    /*
+     * Called a few times a second. Measures how loud the game is right now (level, 0 to 1), and starts the sound again if it
+     * is stuck, which happens when headphones or speakers come and go. Returns "on", "off" or "blocked" by the browser.
+     */
+    check() {
+      const { ctx } = this; if (!ctx) { this.level = 0; return this.muted ? "off" : "blocked"; }
+      this.ear.getFloatTimeDomainData(this.heard); let top = 0; for (const v of this.heard) top = Math.max(top, Math.abs(v)); this.level = top;
+      if (this.muted) return "off";
+      const stuck = ctx.state === "closed" || ctx.state === "running" && ctx.currentTime === this.clock; this.clock = ctx.currentTime; this.still = stuck ? this.still + 1 : 0;
+      if (this.still > 12 && this.pressed && this.restarts < 5) this.restart();
+      return ctx.state === "running" && this.still < 4 ? "on" : "blocked";
+    }
+    restart() {
+      const C = root.AudioContext || root.webkitAudioContext, old = this.ctx; this.restarts++; this.still = 0; this.clock = -1; this.songs = null; this.tries = 0; this.live.clear(); this.last = {};
+      try { this.connect(new C()); old.close().catch(() => {}); this.ctx.resume().catch(() => {}); this.startMusic(); } catch { /* the next check tries again */ }
     }
 
     // The echo of a stone courtyard: noise that fades and gets duller
@@ -127,7 +145,6 @@
         const { gain } = this.master, t = this.ctx.currentTime; gain.cancelScheduledValues(t); gain.setTargetAtTime(off ? 0 : 1, t, 0.01); // a tiny fade, so it does not pop
         if (off) for (const one of [...this.live]) this.stop(one); // or old echoes would come back when it is turned on again
       }
-      try { localStorage.setItem("sound", off ? "off" : "on"); } catch { /* not remembered */ }
     }
 
     // ----- Blows -----

@@ -183,6 +183,13 @@ kbd { display: inline-block; min-width: 30px; text-align: center; padding: 1px 8
 .touch .mode.main { height: 146px; }
 .touch .mode.main strong { font-size: 50px; }
 .touch .mode.main > button { padding-bottom: 52px; }
+/* The sound meter moves with what the game sends to the speakers */
+.meter { display: flex; align-items: flex-end; gap: 3px; height: 22px; margin-left: 10px; }
+.meter b { width: 5px; background: #ffffff26; } .meter b:nth-child(1) { height: 6px; } .meter b:nth-child(2) { height: 10px; } .meter b:nth-child(3) { height: 14px; } .meter b:nth-child(4) { height: 18px; } .meter b:nth-child(5) { height: 22px; }
+.meter b.lit { background: #ffc98a; }
+/* Always in sight while the game is silent */
+#silent { position: absolute; z-index: 6; right: 30px; top: 26px; padding: 10px 22px 11px; font-size: 20px; font-weight: 700; color: #1b0a06; background: #ffc98a; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+#silent.low { right: auto; top: auto; left: 50%; bottom: 16px; transform: translateX(-50%); }
 .touch .pick button { padding: 12px 18px 13px; font-size: 23px; }
 .touch .pick span { font-size: 22px; }
 .touch .settings { gap: 24px; }

@@ -55,7 +55,7 @@ To feel what a slow connection is like, add `?lag=100` to the address. It delays
 | Throw fire | R | I or numpad 0 |
 | Special (half the meter) | H | ; or numpad 3 |
 
-Alone or online, either set works. Gamepads work too (the triggers throw fire). Esc, Start on a gamepad or the button under the clock pauses and M mutes. While working on the game, add `?debug` to the address and B shows the hit areas.
+Alone or online, either set works. Gamepads work too (the triggers throw fire). Esc, Start on a gamepad or the button under the clock pauses and M turns the sound off and on. Sound is on at the start of every visit, a notice stays on screen while it is off, and the bars beside the sound setting move whenever the game is sending sound to the speakers. While working on the game, add `?debug` to the address and B shows the hit areas.
 
 Online, a pause stops the fight for both players. Each has two pauses in a match, and a pause ends by itself after 30 seconds.
 

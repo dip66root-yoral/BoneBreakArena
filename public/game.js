@@ -1587,6 +1587,15 @@ function setSound(on) {
   if (!on) announcer.stop();
   document.querySelectorAll("[data-sound]").forEach(b => b.classList.toggle("on", (b.dataset.sound === "on") === on));
 }
+// Says so on every screen when there is no sound, and moves the meter beside the sound setting
+function watchSound() {
+  const state = audio.check(), box = $("silent"), hide = state === "on" || screen === "title" || state === "blocked" && !audio.pressed;
+  if (box.hidden !== hide) box.hidden = hide;
+  const text = state === "off" ? (thumbs.on ? "Sound is off. Tap to turn it on" : "Sound is off. Press M to turn it on") : "Your browser stopped the sound. Click here"; if (!hide && box.textContent !== text) box.textContent = text;
+  box.classList.toggle("low", screen === null);
+  if (screen === "menu" || screen === "pause") { const lit = Math.ceil(5 * clamp(audio.level * 3, 0, 1) ** 0.5 - 0.35); document.querySelectorAll(".meter b").forEach((b, i) => b.classList.toggle("lit", i % 5 < lit)); }
+}
+$("silent").addEventListener("click", () => { setSound(true); audio.play("click"); });
 document.addEventListener("click", e => { const b = e.target.closest("[data-sound]"); if (b) { setSound(b.dataset.sound === "on"); audio.play("click"); } });
 $("title").addEventListener("click", enter); // anywhere on it
 document.addEventListener("click", e => {
@@ -1636,7 +1645,7 @@ function onKey(e) {
 
 function tick() {
   clock++;
-  readStart(); updatePause();
+  readStart(); updatePause(); if (clock % 8 === 0) watchSound();
   const frozen = game && (game.hold || paused && game.mode !== "online"), fighting = !!game && screen === null;
   audio.setMood(document.hidden ? "away" : fighting && !frozen ? "fight" : "menu");
   if ($("pauseButton").hidden === (fighting && !frozen)) $("pauseButton").hidden = !(fighting && !frozen);
@@ -1687,7 +1696,7 @@ function setGraphics(mode) {
   document.querySelectorAll("[data-graphics]").forEach(b => b.classList.toggle("on", b.dataset.graphics === mode));
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-graphics]"); if (b) setGraphics(b.dataset.graphics); });
-setGraphics(world3d.mode); setSound(!audio.muted);
+setGraphics(world3d.mode); setSound(true);
 world3d.onLost = lost => { $("loading").textContent = "Restarting the graphics"; $("loading").hidden = !lost; };
 
 world3d.onProgress = p => { $("progress").style.width = `${p * 100}%`; if (p >= 1) $("progress").hidden = true; };
