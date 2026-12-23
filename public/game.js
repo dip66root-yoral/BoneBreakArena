@@ -1013,7 +1013,7 @@ function paintHud(s, official) {
   const moon = ctx.createRadialGradient(W / 2 - 14, 38, 6, W / 2, 54, 48); moon.addColorStop(0, late ? "#ff6a3c" : "#c8351f"); moon.addColorStop(0.7, late ? "#c01a10" : "#5c100c"); moon.addColorStop(1, "#1c0606"); ctx.beginPath(); ctx.arc(W / 2, 54, 46, 0, TAU); ctx.fillStyle = moon; ctx.fill();
   ctx.save(); ctx.shadowColor = "#000"; ctx.shadowBlur = 10; ctx.textAlign = "center"; ctx.fillStyle = "#fff6e6"; ctx.font = `700 66px ${DISPLAY}`; ctx.fillText(left, W / 2, 76); ctx.restore();
   if (game.mode === "online") {
-    ctx.textAlign = "center"; ctx.font = `500 ${16 * big}px ${BODY}`; ctx.fillStyle = net.ping > 150 ? "#ffb06a" : "#d3c6b5"; ctx.fillText(`${Math.round(net.ping)} ms`, W / 2, thumbs.on ? 190 : 172);
+    ctx.textAlign = "center"; ctx.font = `500 ${16 * big}px ${BODY}`; ctx.fillStyle = net.ping > 150 ? "#ffb06a" : "#d3c6b5"; ctx.fillText(`${Math.round(net.ping)} ms`, W / 2, thumbs.on ? 210 : 172);
     if (game.stalled) { ctx.font = `700 40px ${DISPLAY}`; ctx.fillStyle = BONE; ctx.fillText("Waiting for the connection", W / 2, 340 + OY); }
   }
   announce(official);
@@ -1344,8 +1344,8 @@ function onSnapshot(msg) {
 
 // ===== 13. Screens ==========================================================
 
-const SCREENS = ["title", "menu", "room", "wait", "select", "result", "pause"];
-let screen = "title", level = 1;
+const SCREENS = ["gate", "title", "menu", "room", "wait", "select", "result", "pause"];
+let screen = "gate", level = 1;
 
 function show(name) {
   screen = name;
@@ -1503,6 +1503,7 @@ function tickShow() {
 }
 
 function updateMenus() {
+  if (screen === "gate") return watchGate();
   if (screen !== "select") return tickShow();
   hero.fight = null; hideBodies(); updateEffects();
   cam.x = 800; cam.y = 0; cam.z = 1.12; world3d.heat = lerp(world3d.heat, 1, 0.03);
@@ -1514,11 +1515,12 @@ function updateMenus() {
 // Flames behind the name of the game on the opening screen. It is on the page above this layer, so the letters stand in the fire.
 function logoFire() {
   const el = $("title").querySelector(".logo"); if (!el.offsetWidth) return;
-  const tall = el.offsetHeight, n = Math.round(el.offsetWidth / (lavish() ? 44 : 88)), up = clamp(clock / 50, 0, 1); ctx.globalCompositeOperation = "lighter";
+  const tall = el.offsetHeight, n = Math.round(el.offsetWidth / (lavish() ? 44 : 88)), up = clamp((clock - opened) / 50, 0, 1); ctx.globalCompositeOperation = "lighter";
   for (const [row, base, size, a] of [[0, 0.52, 0.17, 0.8], [1, 0.98, 0.2, 0.9]]) for (let i = 0; i < n; i++) { const k = (i + 0.5) / n; if (row && k < 0.42) continue; flame(ctx, el.offsetLeft + k * el.offsetWidth, el.offsetTop + tall * base, tall * (size + (i * 7 % 5) * 0.02), { seed: i * 3 + row * 5, time: clock, alpha: up * a, tall: 0.9 + 0.3 * (i * 3 % 4) / 4 }); }
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
 }
 function drawMenus(alpha) {
+  if (screen === "gate") return;
   if (screen === "select") {
     world3d.render(cam, clock, { dim: 0.4, fill: 1.15 }); ctx.save(); world(); drawBits(); ctx.restore();
     if (pick.mode === "online" || pick.turn >= 1) drawVs(W / 2, 250 + OY, 1, 130);
@@ -1541,17 +1543,35 @@ async function goFull() {
 }
 const screenTurn = () => window.screen.orientation.lock("landscape");
 function showFull() {
-  const box = $("full"), full = isFull(), hide = screen === null || !document.fullscreenEnabled || !$("help").hidden;
+  const box = $("full"), full = isFull(), hide = screen === null || screen === "gate" || !document.fullscreenEnabled || !$("help").hidden;
   if (box.hidden !== hide) box.hidden = hide;
   box.classList.toggle("low", !!game); // the health bars are up there
   const text = full ? "Leave full screen" : "Full screen", label = box.lastElementChild; if (label.textContent !== text) { label.textContent = text; box.classList.toggle("on", full); }
 }
 $("full").addEventListener("click", () => { const on = !isFull(); try { localStorage.setItem("full", on ? "on" : "off"); } catch { /* not remembered */ } if (on) goFull(); else document.exitFullscreen(); $("full").blur(); });
 document.addEventListener("fullscreenchange", () => { fit(); if (!isFull()) ACTIONS.pause(); }); // nobody should be hit while the picture changes size
+// The very first press only wakes the sound. The opening waits for the music (3 seconds at most), so both begin together.
+// Where the browser lets a page play sound by itself, nobody has to press anything.
+let pressedAt = 0, opened = 0;
+function start() {
+  if (screen !== "gate" || pressedAt) return;
+  pressedAt = clock || 1; $("gate").classList.add("wait"); if (thumbs.on || wantsFull()) goFull();
+}
+function watchGate() {
+  const { ctx, songs } = audio, ready = ctx && ctx.state === "running" && songs && songs.temple;
+  if (ready || pressedAt && clock - pressedAt > 180) openGame();
+}
+function openGame() {
+  opened = clock; hero.fight = null; hero.veil = 1; show("title");
+  if (audio.ctx) audio.mix(0.3);
+  audio.play("gong", { vary: 0 }); audio.play("thump", { rate: 0.7, delay: 0.1 });
+  if (params.get("room")) enter(); // came with an invite: straight to the friend
+}
+$("gate").addEventListener("click", start);
 function enter() {
   if (screen !== "title") return;
   audio.play("gong", { vary: 0 }); show("menu");
-  if (thumbs.on || wantsFull()) goFull();
+  if ((thumbs.on || wantsFull()) && !isFull()) goFull();
   const code = params.get("room"); if (code) { $("codeInput").value = code.slice(0, 4).toUpperCase(); joinRoom($("codeInput").value); }
 }
 
@@ -1619,7 +1639,7 @@ function setSound(on) {
 }
 // Says so on every screen when there is no sound, and moves the meter beside the sound setting
 function watchSound() {
-  const state = audio.check(), box = $("silent"), hide = state === "on" || screen === "title" || state === "blocked" && !audio.pressed;
+  const state = audio.check(), box = $("silent"), hide = state === "on" || screen === "gate" || screen === "title" || state === "blocked" && !audio.pressed;
   if (box.hidden !== hide) box.hidden = hide;
   const text = state === "off" ? (thumbs.on ? "Sound is off. Tap to turn it on" : "Sound is off. Press M to turn it on") : "Your browser stopped the sound. Click here"; if (!hide && box.textContent !== text) box.textContent = text;
   box.classList.toggle("low", screen === null);
@@ -1647,6 +1667,7 @@ $("copyLink").addEventListener("click", async () => {
 });
 
 function onKey(e) {
+  if (screen === "gate") { if (!/^(Escape|Shift|Control|Alt|Meta|F\d|Tab|Caps)/.test(e.code)) { e.preventDefault && e.preventDefault(); start(); } return; }
   if (screen === "title") { if (!/^(Shift|Control|Alt|Meta|F\d|Tab|Caps)/.test(e.code)) { e.preventDefault && e.preventDefault(); enter(); } return; }
   if (e.code === "KeyM") setSound(audio.muted);
   if (e.code === "KeyB" && params.has("debug")) showBoxes = !showBoxes; // the hit areas, only for working on the game: add ?debug to the address
@@ -1690,7 +1711,7 @@ function tick() {
   } else if (!game) updateMenus();
   if (thumbs.on) {
     const f = game && game.s.f[game.me || 0], s = game && game.s, up = fighting && !frozen && s.phase !== "over" && !inVersus(s) && Sim.entranceOf(s) < 0 && $("help").hidden;
-    thumbs.show(!!up, up ? Math.min(1, f.meter / Sim.SPECIAL_COST) : 0, up ? clamp(1 - f.heat / CHARS[f.char].fire.cool, 0, 1) : 0);
+    thumbs.show(!!up, up ? Math.min(1, f.meter / Sim.SPECIAL_COST) : 0, up ? clamp(1 - f.heat / CHARS[f.char].fire.cool, 0, 1) : 0, up ? [LOOKS[f.char].card, OWN_FIRE[f.char] ? OWN_FIRE[f.char][1] : "#f0641e"] : null);
   }
   tapped.clear();
 }
@@ -1731,5 +1752,5 @@ world3d.onLost = lost => { $("loading").textContent = "Restarting the graphics";
 
 world3d.onProgress = p => { $("progress").style.width = `${p * 100}%`; if (p >= 1) $("progress").hidden = true; };
 world3d.begin(CHARS.map(c => c.id), hero.list[hero.n]);
-show("title");
+show("gate");
 requestAnimationFrame(frame);

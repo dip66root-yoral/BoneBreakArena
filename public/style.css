@@ -68,6 +68,13 @@ button:disabled { cursor: default; opacity: .6; }
 .credit { font: 700 25px/1 var(--display); color: #ffb27a; text-shadow: 0 2px 12px #000; }
 
 /* Opening screen */
+/* The first press. Browsers keep a page silent until then, so the opening and its music start together after it. */
+#gate { background: radial-gradient(circle at 50% 50%, #3a0d0a, #120506 34%, #050304 62%); cursor: pointer; }
+#gateText { max-width: none; font: 700 64px/1 var(--display); color: var(--bone); animation: breathe 1.9s ease-in-out infinite; }
+#gate.wait #gateText { opacity: 0; animation: none; transition: opacity .2s; }
+#title .logo { animation: arrive .9s cubic-bezier(.2, .9, .3, 1); }
+#title #enter, #title .credit { animation-delay: 1.4s; }
+@keyframes arrive { from { opacity: 0; transform: scale(1.25); } }
 #title { background: radial-gradient(ellipse at 50% 60%, rgb(10 4 5 / .1), rgb(5 3 4 / .82) 86%); justify-content: flex-start; padding-top: 50px; cursor: pointer; }
 #enter { position: absolute; bottom: 62px; padding: 14px 40px; font-size: 30px; color: #fff1dc; text-shadow: 0 2px 14px #000; animation: breathe 1.9s ease-in-out infinite; }
 #title .credit { position: absolute; bottom: 26px; }
@@ -200,6 +207,7 @@ kbd { display: inline-block; min-width: 30px; text-align: center; padding: 1px 8
 .touch .corner, .touch #full { font-size: 26px; padding: 15px 32px 16px 26px; }
 .touch #codeInput { font-size: 34px; }
 .touch #enter { font-size: 42px; }
+.touch #gateText { font-size: 84px; }
 .touch .card span { font-size: 21px; }
 .touch .stat, .touch .info small { font-size: 21px; }
 .touch .info b { font-size: 24px; }
@@ -209,27 +217,27 @@ kbd { display: inline-block; min-width: 30px; text-align: center; padding: 1px 8
 #touch { display: none; position: absolute; inset: 0; z-index: 5; pointer-events: none; font: 700 11px/1 var(--body); }
 .fighting #touch { display: block; }
 #stickZone { position: absolute; left: 0; top: 24%; bottom: 0; width: 44%; pointer-events: auto; touch-action: none; }
-/* Plain on purpose: a word in a thin ring, see-through, and solid white while a thumb is on it */
-#stick { position: absolute; left: calc(98px + env(safe-area-inset-left)); top: calc(100% - 92px); width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; background: #0c0e1259; box-shadow: inset 0 0 0 1.5px #ffffff80; }
-#stick i { position: absolute; left: 35px; top: 35px; width: 54px; height: 54px; border-radius: 50%; background: #ffffffa6; }
-#stick.held i { background: #fff; }
+/* Every button is a flat seal: one color, one bone line just inside the edge, and the word in the lettering of the game */
+#stick, #buttons button { --color: #2a1719; border-radius: 50%; color: #fbf1df; background: color-mix(in srgb, var(--color) 86%, transparent); box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--color) 60%, #000), inset 0 0 0 4.5px #f3e3c4b3; }
+#stick { position: absolute; left: calc(98px + env(safe-area-inset-left)); top: calc(100% - 92px); width: 124px; height: 124px; margin: -62px 0 0 -62px; background: #2a171999; }
+#stick::before { content: ""; position: absolute; inset: 12px; background: #f3e3c4cc; clip-path: polygon(50% 0, 57% 8%, 43% 8%, 50% 0, 50% 50%, 100% 50%, 92% 57%, 92% 43%, 100% 50%, 50% 50%, 50% 100%, 43% 92%, 57% 92%, 50% 100%, 50% 50%, 0 50%, 8% 43%, 8% 57%, 0 50%, 50% 50%, 50% 0); }
+#stick i { position: absolute; left: 35px; top: 35px; width: 54px; height: 54px; border-radius: 50%; background: #b32a1c; box-shadow: inset 0 0 0 3px #6e150d, inset 0 0 0 4.5px #f3e3c4b3; }
+#stick.held i { background: #dc3a26; }
 #buttons { position: absolute; right: env(safe-area-inset-right); bottom: 0; width: 330px; height: 262px; }
-#buttons button { position: absolute; width: 58px; height: 58px; border-radius: 50%; font: inherit; font-size: 14px; color: #fff; background: #0c0e1280; box-shadow: inset 0 0 0 1.5px #ffffff80; pointer-events: auto; touch-action: none; }
-#buttons .b-light { right: 92px; bottom: 18px; width: 76px; height: 76px; font-size: 18px; }
-#buttons .b-heavy { right: 14px; bottom: 58px; width: 76px; height: 76px; font-size: 18px; }
-#buttons .b-fire { right: 98px; bottom: 102px; width: 66px; height: 66px; font-size: 16px; }
-#buttons .b-special { right: 22px; bottom: 142px; width: 62px; height: 62px; }
+#buttons button { position: absolute; width: 58px; height: 58px; font: 700 19px/1 var(--display); pointer-events: auto; touch-action: none; overflow: hidden; text-shadow: 0 1px 2px #0009; }
+#buttons .b-light { --color: #c9762a; right: 92px; bottom: 18px; width: 76px; height: 76px; font-size: 25px; }
+#buttons .b-heavy { --color: #b32a1c; right: 14px; bottom: 58px; width: 76px; height: 76px; font-size: 25px; }
+#buttons .b-fire { right: 98px; bottom: 102px; width: 66px; height: 66px; font-size: 24px; }
+#buttons .b-special { right: 22px; bottom: 142px; width: 62px; height: 62px; font-size: 17px; }
 #buttons .b-jump { right: 178px; bottom: 74px; }
 #buttons .b-block { right: 178px; bottom: 10px; }
-#buttons .b-dodge { right: 172px; bottom: 140px; width: 54px; height: 54px; }
-/* Fire and Special: the ring fills up, and the word lights up when it is full */
-#buttons .b-fire span, #buttons .b-special span { opacity: .55; }
-#buttons .b-fire::before, #buttons .b-special::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#fff calc(var(--full, 0) * 360deg), transparent 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); }
-#buttons .ready span { opacity: 1; }
-#buttons button.held { color: #0c0e12; background: #fff; }
-#buttons button.held span { opacity: 1; }
-.touch #pauseButton { left: calc(50% - 36px); width: 72px; height: 72px; gap: 9px; clip-path: none; border-radius: 50%; background: #0c0e1280; box-shadow: inset 0 0 0 2.5px #ffffff80; }
-.touch #pauseButton i { width: 8px; height: 26px; background: #fff; }
+#buttons .b-dodge { right: 172px; bottom: 140px; width: 54px; height: 54px; font-size: 17px; }
+/* Fire and Special are in the fighter's own color, which rises from the bottom until the move is ready */
+#buttons .b-fire, #buttons .b-special { background: linear-gradient(to top, color-mix(in srgb, var(--color) 82%, #1a0c0a) calc(var(--full, 0) * 100%), #2a1719d9 0); box-shadow: inset 0 0 0 3px #1a0c0ab3, inset 0 0 0 4.5px #f3e3c466; }
+#buttons .ready { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--color) 55%, #000), inset 0 0 0 5px #fff3d8; }
+#buttons button.held { filter: brightness(1.35); transform: scale(.92); }
+.touch #pauseButton { left: calc(50% - 36px); width: 72px; height: 72px; gap: 9px; clip-path: none; border-radius: 50%; background: #2a1719d9; box-shadow: inset 0 0 0 5px #1a0c0a, inset 0 0 0 7.5px #f3e3c4b3; }
+.touch #pauseButton i { width: 8px; height: 24px; background: #fbf1df; }
 
 .turned #stick { left: calc(98px + env(safe-area-inset-top)); }
 .turned #buttons { right: env(safe-area-inset-bottom); }
@@ -248,5 +256,5 @@ kbd { display: inline-block; min-width: 30px; text-align: center; padding: 1px 8
 @keyframes ring { from { opacity: .95; transform: scale(.2); } to { opacity: 0; transform: scale(1.35); } }
 @keyframes ember { from { opacity: 1; transform: rotate(var(--a)) translateX(8px); } to { opacity: 0; transform: rotate(var(--a)) translateX(var(--d)) scale(.3); } }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } #enter, #result h1 { animation: none; } .strike b { display: none; } .strike .ring { animation-name: calm-ring; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } #enter, #gateText, #title .logo, #result h1 { animation: none; } .strike b { display: none; } .strike .ring { animation-name: calm-ring; } }
 @keyframes calm-ring { from { opacity: .9; } to { opacity: 0; } }

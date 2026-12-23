@@ -52,10 +52,10 @@ const thumbs = {
   },
   release() { this.bits = this.quick = 0; this.script = []; this.dodge = false; },
 
-  // Special fills up with the meter, and fire with the heat of the hands
-  show(fighting, meter, heat) {
-    const key = `${fighting}|${meter.toFixed(2)}|${heat.toFixed(2)}`; if (key === this.shown) return; this.shown = key;
+  // Special fills up with the meter, and fire with the heat of the hands. colors: the fighter's own, for those two buttons
+  show(fighting, meter, heat, colors) {
+    const key = `${fighting}|${meter.toFixed(2)}|${heat.toFixed(2)}|${colors}`; if (key === this.shown) return; this.shown = key;
     document.body.classList.toggle("fighting", fighting); if (!fighting) this.release();
-    for (const [name, v] of [["SPECIAL", meter], ["FIRE", heat]]) { const b = document.querySelector(`[data-press="${name}"]`); b.style.setProperty("--full", v); b.classList.toggle("ready", v >= 1); }
+    [["SPECIAL", meter], ["FIRE", heat]].forEach(([name, v], i) => { const b = document.querySelector(`[data-press="${name}"]`); if (colors) b.style.setProperty("--color", colors[i]); b.style.setProperty("--full", v); b.classList.toggle("ready", v >= 1); });
   },
 };
