@@ -43,7 +43,9 @@ function createRoom(isPrivate) {
   const room = {
     code, isPrivate, phase: "waiting", players: [null, null],
     picks: [{ char: 0, locked: false }, { char: 3, locked: false }],
-    rematch: [false, false], match: 0, state: null, inputs: null, events: [],
+    rematch: ["", ""], // what each player wants after a match: "again" (same fighters), "change" (choose again), or nothing yet
+    wins: [0, 0],      // matches won in this room
+    match: 0, state: null, inputs: null, events: [],
     pauses: [PAUSES, PAUSES], pause: null, // pause: { by: which player, until: when it ends }
   };
   rooms.set(code, room);
@@ -66,34 +68,48 @@ function leave(socket) {
   if (!room) return;
   socket.data.room = null;
   socket.leave(room.code);
+  // Walking out of a fight loses it, so nobody can save a streak by leaving.
+  const fled = room.phase === "fight";
+  if (fled) { socket.data.streak = 0; const stayed = room.players[1 - socket.data.slot]; if (stayed) stayed.data.streak++; }
   // A match needs both players, so the room closes when either one leaves.
   rooms.delete(room.code);
   for (const other of room.players) {
     if (!other || other === socket) continue;
     other.data.room = null;
     other.leave(room.code);
-    other.emit("opponentLeft");
+    other.emit("opponentLeft", { fled, streak: other.data.streak });
   }
 }
+
+// Matches in a row each player has won. It belongs to the player, so it goes along to the next opponent.
+const streaks = room => room.players.map(p => (p ? p.data.streak : 0));
 
 function sendRoom(room) {
   room.players.forEach((socket, slot) => {
     if (socket) socket.emit("room", {
       code: room.code, isPrivate: room.isPrivate, phase: room.phase, slot,
-      picks: room.picks, rematch: room.rematch,
+      picks: room.picks, rematch: room.rematch, wins: room.wins, streaks: streaks(room),
     });
   });
 }
 
-function startMatch(room) {
+function countMatch(room) {
+  const w = room.state.matchWinner;
+  if (w < 0) return; // a draw changes nothing
+  room.wins[w]++;
+  room.players[w].data.streak++;
+  room.players[1 - w].data.streak = 0;
+}
+
+function startMatch(room, quick = false) {
   room.phase = "fight";
   room.match++;
-  room.state = Sim.createMatch(room.picks[0].char, room.picks[1].char);
+  room.state = Sim.createMatch(room.picks[0].char, room.picks[1].char, quick);
   room.inputs = [0, 1].map(() => ({ byFrame: new Map(), last: 0, late: 0, newest: 0 }));
   room.events = [];
   room.pauses = [PAUSES, PAUSES];
   room.pause = null;
-  io.to(room.code).emit("start", { match: room.match, chars: room.picks.map(p => p.char) });
+  io.to(room.code).emit("start", { match: room.match, chars: room.picks.map(p => p.char), quick, wins: room.wins, streaks: streaks(room) });
 }
 
 // Tells both players how long the pause still lasts. No time left means the fight goes on.
@@ -105,6 +121,7 @@ function sendPause(room) {
 // ---- Messages from players -------------------------------------------------
 
 io.on("connection", socket => {
+  socket.data.streak = 0;
   socket.on("quick", () => {
     leave(socket);
     if (waiting && waiting.connected) {
@@ -177,14 +194,17 @@ io.on("connection", socket => {
     sendPause(room);
   });
 
-  socket.on("rematch", () => {
+  // Both want the same fight again: it starts at once. If one wants another fighter, the other keeps theirs.
+  socket.on("rematch", wish => {
     const room = socket.data.room;
     if (!room || room.phase !== "over") return;
-    room.rematch[socket.data.slot] = true;
+    room.rematch[socket.data.slot] = wish === "change" ? "change" : "again";
     if (room.rematch.every(Boolean)) {
+      const kept = room.rematch.map(w => w === "again");
+      room.rematch = ["", ""];
+      if (kept.every(Boolean)) return startMatch(room, true);
       room.phase = "select";
-      room.rematch = [false, false];
-      for (const p of room.picks) p.locked = false;
+      room.picks.forEach((p, i) => { p.locked = kept[i]; });
     }
     sendRoom(room);
   });
@@ -211,7 +231,7 @@ function tickRoom(room) {
   room.events.push(...Sim.step(s, used[0], used[1]));
 
   const over = s.phase === "over";
-  if (over) room.phase = "over";
+  if (over) { room.phase = "over"; countMatch(room); }
   if (over || s.frame % SNAPSHOT_EVERY === 0) {
     room.players.forEach((socket, slot) => socket.emit("snap", {
       m: room.match, s, held: used, ev: room.events,

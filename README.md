@@ -24,6 +24,7 @@ To use another port: `PORT=4000 npm start` (Mac/Linux) or `$env:PORT=4000; npm s
 - **Try it alone:** open http://localhost:3000 in two browser windows side by side (a hidden tab pauses). Create a room in one and join with the code in the other.
 - **Same Wi-Fi:** find your computer's local address (`ipconfig` on Windows, `ipconfig getifaddr en0` on Mac, `hostname -I` on Linux). Your friend opens `http://THAT-ADDRESS:3000`. Allow Node through the firewall if asked.
 - **On a phone:** open the same address in the phone's browser. It can play against a computer online.
+- **Again:** after a match, Rematch starts the same fight at once, and Change fighter goes back to the fighters. Online both players have to agree. The score between you stays on screen for as long as you keep playing, and wins in a row are counted from one opponent to the next. Leaving in the middle of a fight loses it.
 - **Over the internet:** put the folder on a host that keeps a Node server running, with `npm install` as the build command and `npm start` as the start command. The game uses the port the host provides.
 
 To feel what a slow connection is like, add `?lag=100` to the address. It delays every message by 100 ms each way.

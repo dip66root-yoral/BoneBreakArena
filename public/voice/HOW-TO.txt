@@ -28,3 +28,8 @@ fight.mp3
 k-o.mp3
 perfect.mp3
 draw.mp3
+
+Win streaks, called online after the third, fifth and tenth win in a row:
+three-in-a-row.mp3
+unstoppable.mp3
+legendary.mp3

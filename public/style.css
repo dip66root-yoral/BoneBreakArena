@@ -168,6 +168,10 @@ nav > button:hover::before, nav > button:focus-visible::before { transform: none
 #result h1 { font-size: 196px; background: linear-gradient(#fffaf0 24%, #f6dfb4 46%, #ff9a3e 70%, #d3301a 94%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 18px #000); animation: slam .4s cubic-bezier(.2, 1.4, .4, 1); padding: 0 20px; }
 #result.lost h1 { background-image: linear-gradient(#e9e2d8 24%, #a79c92 60%, #5a4640 94%); }
 #result p { font-size: 24px; }
+#series { display: flex; align-items: center; gap: 18px; margin: -6px 0 14px; font-size: 24px; color: #ffb45a; font-weight: 700; }
+#seriesScore { font: 700 58px/1 var(--display); color: var(--bone); white-space: nowrap; }
+#result #wishText { min-height: 30px; margin-top: -8px; color: #ffd9a8; }
+#result .solid { min-width: 250px; }
 @keyframes slam { from { opacity: 0; transform: scale(1.7); } }
 
 #help { background: rgb(8 4 6 / .985); z-index: 3; gap: 13px; }

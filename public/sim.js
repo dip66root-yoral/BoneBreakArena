@@ -172,8 +172,10 @@
     };
   }
 
-  function createMatch(charA, charB) {
+  // quick: a rematch, which goes from the versus screen straight to round one
+  function createMatch(charA, charB, quick = false) {
     return {
+      quick,
       frame: 0, phase: "intro", pt: 0, round: 1, time: ROUND_SECONDS * 60,
       freeze: 0, winner: -1, matchWinner: -1, nextId: 1, shots: [],
       f: [makeFighter(charA, WORLD_W / 2 - 210, 1), makeFighter(charB, WORLD_W / 2 + 210, -1)],
@@ -232,11 +234,11 @@
   }
 
   // Round one opens with the versus screen, then each fighter's entrance. roundCall is when "Round 1" is announced.
-  const roundCall = s => (s.round === 1 ? VERSUS_TICKS + ENTRANCE_TICKS * 2 : 0);
+  const roundCall = s => (s.round > 1 ? 0 : s.quick ? VERSUS_TICKS : VERSUS_TICKS + ENTRANCE_TICKS * 2);
   // Whose entrance is on, or -1
   function entranceOf(s) {
     const t = s.pt - VERSUS_TICKS;
-    return s.phase === "intro" && s.round === 1 && t >= 0 && t < ENTRANCE_TICKS * 2 ? Math.floor(t / ENTRANCE_TICKS) : -1;
+    return s.phase === "intro" && s.round === 1 && !s.quick && t >= 0 && t < ENTRANCE_TICKS * 2 ? Math.floor(t / ENTRANCE_TICKS) : -1;
   }
 
   // ---- One frame ---------------------------------------------------------

@@ -931,6 +931,9 @@ function drawVersus(s) {
     ctx.shadowBlur = 0;
   }
   drawVs(640, 352, slide((t - 24) / 14), 120);
+  if (game.wins && game.wins[0] + game.wins[1]) { // the score between two players who keep meeting
+    ctx.globalAlpha = slide((t - 34) / 14); ctx.textAlign = "center"; ctx.shadowColor = "#000"; ctx.shadowBlur = 18; ctx.font = `700 84px ${DISPLAY}`; ctx.fillStyle = BONE; ctx.fillText(game.wins[0], 534, 566); ctx.fillText(game.wins[1], 648, 566); // one on each side of the cut ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  }
   ctx.restore();
   if (out > 0) { ctx.fillStyle = `rgba(5,3,6,${out})`; ctx.fillRect(0, 0, W, H); }
 }
@@ -1044,6 +1047,7 @@ function paintHud(s, official) {
     ctx.fillStyle = BONE; ctx.font = `700 40px ${DISPLAY}`; ctx.fillText(c.name, tx, 119);
     const nameWidth = ctx.measureText(c.name).width + 12;
     ctx.font = `500 ${18 * big}px ${BODY}`; ctx.fillStyle = "#e0d2be"; ctx.fillText(game.label[i] || "", i ? tx - nameWidth : tx + nameWidth, 118);
+    if (game.streaks && game.streaks[i] > 1) { const gap = nameWidth + (game.label[i] ? ctx.measureText(game.label[i]).width + 12 : 0); ctx.font = `700 ${18 * big}px ${BODY}`; ctx.fillStyle = "#ffb45a"; ctx.fillText(`${game.streaks[i]} in a row`, i ? tx - gap : tx + gap, 118); }
     if (f.meter >= Sim.SPECIAL_COST) { ctx.shadowColor = v.look.glow; ctx.font = `700 ${19 * big}px ${BODY}`; ctx.fillStyle = "#fff6ea"; ctx.fillText(c.special, i ? tx : tx, 118 + 25 * big); }
     ctx.restore();
 
@@ -1109,7 +1113,7 @@ function newFight(mode, chars, extra = {}) {
   views = chars.map((c, i) => makeView(c, i, i === 1 && chars[0] === c));
   hudCombo.forEach(c => (c.life = 0)); hudLag.fill(1);
   koFlash = 0; dim = bars = 0; paused = false; audio.clear();
-  game = { mode, s: Sim.createMatch(chars[0], chars[1]), seen: new Set(), phaseKey: "", label: ["", ""], ...extra };
+  game = { mode, s: Sim.createMatch(chars[0], chars[1], extra.quick), seen: new Set(), phaseKey: "", label: ["", ""], ...extra };
   for (let i = 0; i < 2; i++) { const f = game.s.f[i]; views[i].px = f.x; views[i].py = f.y; }
   cam.x = 800; cam.y = 0; cam.z = 1.25;
 }
@@ -1173,10 +1177,28 @@ function showResult(s) {
   else title = w === (game.mode === "online" ? game.me : 0) ? "Victory" : "Defeat";
   $("resultTitle").textContent = title;
   $("resultText").textContent = w < 0 ? "Neither fighter could finish it." : `${name} takes the match ${s.f[w].wins} to ${s.f[1 - w].wins}.`;
-  const again = document.querySelector('[data-act="rematch"]');
-  again.disabled = false; again.textContent = "Fight again";
+  game.wish = ""; showSeries();
   show("result");
-  again.focus();
+  document.querySelector('[data-act="rematch"]').focus();
+}
+
+// Online, under the result: the score between you two, the streak, and what each of you wants next
+const inARow = n => `${n} wins in a row`;
+const bestStreak = n => { let best = 0; try { best = Number(localStorage.getItem("bestStreak")) || 0; if (n > best) localStorage.setItem("bestStreak", (best = n)); } catch { /* not remembered */ } return best; };
+function showSeries() {
+  const online = game.mode === "online", me = game.me, counted = online && net.room && net.room.phase === "over"; // the server's count comes a moment after the last blow
+  $("series").hidden = !counted; $("wishText").hidden = !online;
+  const again = document.querySelector('[data-act="rematch"]'), change = document.querySelector('[data-act="change"]'), theirs = counted ? net.room.rematch[1 - me] : "";
+  again.disabled = game.wish === "again"; change.disabled = game.wish === "change";
+  if (!online) return;
+  const wish = game.wish ? `Waiting for your opponent${theirs ? "" : " to answer"}` : theirs === "again" ? "Your opponent wants a rematch" : theirs === "change" ? "Your opponent wants to change fighter and go again" : "";
+  if ($("wishText").textContent !== wish) { $("wishText").textContent = wish; if (theirs && !game.wish) audio.play("gong", { vary: 0 }); }
+  if (!counted) return;
+  const { wins, streaks } = net.room, mine = streaks[me], other = streaks[1 - me], before = game.streaks[me], best = bestStreak(mine);
+  $("seriesScore").textContent = `${wins[me]} : ${wins[1 - me]}`;
+  $("seriesText").textContent = mine > 1 ? inARow(mine) + (mine === best && mine > 2 ? ", your best yet" : "") : other > 1 ? `Your opponent has ${inARow(other)}` : before > 1 && !mine ? `Your run of ${before} wins is over` : "Matches won, you and your opponent";
+  const call = { 3: "Three in a row!", 5: "Unstoppable!", 10: "Legendary!" }[Math.max(mine, other)];
+  if (call && !game.praised) { game.praised = true; setTimeout(() => { if (screen === "result") speakAnnouncer(call, { sting: true }); }, 500); }
 }
 
 // ===== 11. Entrances ========================================================
@@ -1294,7 +1316,7 @@ function connect() {
   on("start", onStart);
   on("snap", onSnapshot);
   on("pause", onPause);
-  on("opponentLeft", () => { net.room = null; backToMenu("Your opponent left."); });
+  on("opponentLeft", ({ fled, streak }) => { net.room = null; if (fled) bestStreak(streak); backToMenu(!fled ? "Your opponent left." : `Your opponent left the fight, so the win is yours.${streak > 1 ? ` That makes ${inARow(streak)}.` : ""}`); });
   setInterval(() => {
     if (!s.connected) return;
     const t = performance.now();
@@ -1308,14 +1330,14 @@ function onRoom(room) {
   net.room = room;
   if (room.phase === "waiting") showWait("Your room is ready", room.code, "Send this code to your friend. The fight starts when they join.");
   else if (room.phase === "select") { if (!before || before.phase !== "select") openSelect("online"); else drawCards(); }
-  else if (room.phase === "over" && room.rematch[1 - room.slot]) $("resultText").textContent = "Your opponent wants to fight again.";
+  else if (room.phase === "over" && screen === "result") showSeries();
 }
 
-async function onStart({ match, chars }) {
+async function onStart({ match, chars, quick, wins, streaks }) {
   try { await loadFighters(chars); } catch { return quit(); }
   if (!net.room) return;
   const me = net.room.slot;
-  newFight("online", chars, { me, match, auth: null, log: new Map(), theirs: 0, speed: 1, ahead: 3, stalled: false, hold: null, pauses: 2, label: me ? ["", "You"] : ["You", ""] });
+  newFight("online", chars, { me, match, quick, wins, streaks, auth: null, log: new Map(), theirs: 0, speed: 1, ahead: 3, stalled: false, hold: null, pauses: 2, label: me ? ["", "You"] : ["You", ""] });
   show(null);
 }
 
@@ -1627,6 +1649,7 @@ function enter() {
 }
 
 // ----- Buttons and keys -----
+function askAgain(wish) { game.wish = wish; showSeries(); send("rematch", wish); }
 const ACTIONS = {
   quick() { if (connect()) { showWait("Looking for an opponent", "", "Connecting"); send("quick"); } },
   create() { if (connect()) { showWait("Making your room", "", "Connecting"); send("create"); } },
@@ -1649,11 +1672,11 @@ const ACTIONS = {
   },
   quit,
   rematch() {
-    if (game.mode !== "online") return openSelect(game.mode);
-    const b = document.querySelector('[data-act="rematch"]');
-    b.disabled = true; b.textContent = "Waiting for your opponent";
-    send("rematch");
+    if (game.mode === "online") return askAgain("again");
+    newFight(game.mode, game.s.f.map(f => f.char), { quick: true, ai: game.ai && [null, Sim.createAI(level)], label: game.label });
+    show(null);
   },
+  change() { if (game.mode === "online") askAgain("change"); else openSelect(game.mode); },
 };
 /*
  * Everything you click answers with a sound and a strike of the blade: a red cut, a ring and a few embers.
@@ -1679,7 +1702,7 @@ document.addEventListener("click", e => {
 const button = e => e.target.closest && e.target.closest("button:not(.card):not(:disabled)");
 document.addEventListener("click", e => { const b = button(e); if (!b) return;
   const act = b.dataset.act;
-  if (/^(ai|local|quick|create|rematch)$/.test(act)) audio.play("gong", { vary: 0 }); // on the way to a fight
+  if (/^(ai|local|quick|create|rematch|change)$/.test(act)) audio.play("gong", { vary: 0 }); // on the way to a fight
   audio.play(/^(menu|quit|closeHelp|resume)$/.test(act) ? "back" : "click");
 }, true);
 document.addEventListener("pointerover", e => { const b = button(e); if (b && !b.contains(e.relatedTarget)) audio.play("tick"); });
