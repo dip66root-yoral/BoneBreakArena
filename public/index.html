@@ -12,15 +12,6 @@
   <link rel="modulepreload" href="vendor/three.module.js">
 </head>
 <body>
-  <svg hidden aria-hidden="true">
-    <symbol id="i-fire" viewBox="0 0 32 32"><path d="M17 2c1 6 8 9 8 17a9 9 0 0 1-18 1c0-4 2-6 3-9 1.5 1 2 2.5 2 4 3-3 5-7 5-13zm-1 16c-1 3-3 4-3 6.500a3.2 3.2 0 0 0 6.4 0C19.4 22 17 21 16 18z"/></symbol>
-    <symbol id="i-fist" viewBox="0 0 32 32"><path d="M5 12c0-2 1.5-3 3-3s2.5.8 2.8 2C11 8.5 12.3 7.5 14 7.500s3 1.2 3.2 3C17.5 9 18.6 8.3 20 8.300s2.8 1 3 2.700c.5-.7 1.3-1 2.2-1 1.7 0 2.8 1.2 2.8 3v6c0 5-4 8.5-9 8.500h-4c-6 0-10-4-10-9.500zm4 5.500h8.500c2 0 3 1 3 2.500h-2c-3 0-4.5 1.2-5 3.500h-2c.2-1.8.8-3 1.8-4H9z"/></symbol>
-    <symbol id="i-kick" viewBox="0 0 32 32"><path d="M10 2h9l-1 13 9.5 7.500c2 1.5 1.5 5.5-1.5 5.500H13c-3 0-4.5-2-4-5z"/></symbol>
-    <symbol id="i-star" viewBox="0 0 32 32"><path d="M16 1l3.3 9.200L28 5.500l-4 8.7 7 3.3-8.2 2 2.5 8.5-7.3-4.500L16 31l-2-7.500L6.7 28l2.5-8.500L1 17.500l7-3.3-4-8.7 8.7 4.700z"/></symbol>
-    <symbol id="i-shield" viewBox="0 0 32 32"><path d="M16 2l12 4v9c0 7.5-5 12.5-12 15C9 27.5 4 22.5 4 15V6zm0 4.200L8 8.800V15c0 5 3 8.5 8 10.600z"/></symbol>
-    <symbol id="i-dodge" viewBox="0 0 32 32"><path d="M13 5v6h7c5 0 9 3.5 9 8.500S25 28 20 28h-6v-5h6c2.2 0 4-1.3 4-3.500S22.2 16 20 16h-7v6L2 13.500z"/></symbol>
-    <symbol id="i-jump" viewBox="0 0 32 32"><path d="M16 3l11 12h-7v7h-8v-7H5zM8 25h16v4H8z"/></symbol>
-  </svg>
   <div id="strikes" aria-hidden="true"></div>
   <div id="notch" aria-hidden="true"></div>
   <div id="app">
@@ -144,13 +135,13 @@
     <div id="stickZone"></div>
     <div id="stick"><i></i></div>
     <div id="buttons">
-      <button data-press="DOWN" class="b-block" tabindex="-1"><svg><use href="#i-shield"/></svg><span>Block</span></button>
-      <button data-press="DODGE" class="b-dodge" tabindex="-1"><svg><use href="#i-dodge"/></svg><span>Dodge</span></button>
-      <button data-press="UP" class="b-jump" tabindex="-1"><svg><use href="#i-jump"/></svg><span>Jump</span></button>
-      <button data-press="SPECIAL" class="b-special" tabindex="-1"><svg><use href="#i-star"/></svg><span>Special</span></button>
-      <button data-press="FIRE" class="b-fire" tabindex="-1"><svg><use href="#i-fire"/></svg><span>Fire</span></button>
-      <button data-press="HEAVY" class="b-heavy" tabindex="-1"><svg><use href="#i-kick"/></svg><span>Heavy</span></button>
-      <button data-press="LIGHT" class="b-light" tabindex="-1"><svg><use href="#i-fist"/></svg><span>Light</span></button>
+      <button data-press="DOWN" class="b-block" tabindex="-1"><span>Block</span></button>
+      <button data-press="DODGE" class="b-dodge" tabindex="-1"><span>Dodge</span></button>
+      <button data-press="UP" class="b-jump" tabindex="-1"><span>Jump</span></button>
+      <button data-press="SPECIAL" class="b-special" tabindex="-1"><span>Special</span></button>
+      <button data-press="FIRE" class="b-fire" tabindex="-1"><span>Fire</span></button>
+      <button data-press="HEAVY" class="b-heavy" tabindex="-1"><span>Heavy</span></button>
+      <button data-press="LIGHT" class="b-light" tabindex="-1"><span>Light</span></button>
     </div>
   </div>
   </div>

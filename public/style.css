@@ -204,35 +204,32 @@ kbd { display: inline-block; min-width: 30px; text-align: center; padding: 1px 8
 .touch .stat, .touch .info small { font-size: 21px; }
 .touch .info b { font-size: 24px; }
 .touch #lock { padding: 13px 30px 15px; }
-.touch #pauseButton { left: calc(50% - 40px); width: 80px; height: 56px; }
-.touch #pauseButton i { width: 9px; height: 25px; }
 .touch .panel { width: 700px; gap: 12px; padding-top: 32px; padding-bottom: 24px; }
 
 #touch { display: none; position: absolute; inset: 0; z-index: 5; pointer-events: none; font: 700 11px/1 var(--body); }
 .fighting #touch { display: block; }
 #stickZone { position: absolute; left: 0; top: 24%; bottom: 0; width: 44%; pointer-events: auto; touch-action: none; }
-#stick { position: absolute; left: calc(98px + env(safe-area-inset-left)); top: calc(100% - 92px); width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; background: radial-gradient(#1b101166 40%, #0a070899); box-shadow: inset 0 0 0 2px #ffc98a88; opacity: .62; }
-#stick.held { opacity: 1; }
-#stick::before { content: ""; position: absolute; inset: 9px; background: conic-gradient(from -8deg, #ffc98a 0 16deg, transparent 16deg 90deg, #ffc98a 90deg 106deg, transparent 106deg 180deg, #ffc98a 180deg 196deg, transparent 196deg 270deg, #ffc98a 270deg 286deg, transparent 286deg); -webkit-mask: radial-gradient(circle, transparent 46px, #000 47px); mask: radial-gradient(circle, transparent 46px, #000 47px); opacity: .7; }
-#stick i { position: absolute; left: 34px; top: 34px; width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(circle at 38% 30%, #ffdfae, #d3551f 60%, #6a1a0c); box-shadow: 0 3px 10px #000a; }
+/* Plain on purpose: a word in a thin ring, see-through, and solid white while a thumb is on it */
+#stick { position: absolute; left: calc(98px + env(safe-area-inset-left)); top: calc(100% - 92px); width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; background: #0c0e1259; box-shadow: inset 0 0 0 1.5px #ffffff80; }
+#stick i { position: absolute; left: 35px; top: 35px; width: 54px; height: 54px; border-radius: 50%; background: #ffffffa6; }
+#stick.held i { background: #fff; }
 #buttons { position: absolute; right: env(safe-area-inset-right); bottom: 0; width: 330px; height: 262px; }
-#buttons button { position: absolute; display: grid; place-content: center; justify-items: center; gap: 2px; width: 58px; height: 58px; border-radius: 50%; font: inherit; font-size: 11px; color: #fff3e0; background: radial-gradient(circle at 40% 30%, #4a3130dd, #150c0ddd); box-shadow: inset 0 0 0 2px #ffc98a99, 0 2px 10px #0008; pointer-events: auto; touch-action: none; text-shadow: 0 1px 3px #000; }
-#buttons svg { width: 22px; height: 22px; fill: #ffd9a0; }
-#buttons button.held { filter: brightness(1.7); transform: scale(.93); }
-#buttons .b-light { right: 92px; bottom: 18px; width: 76px; height: 76px; }
-#buttons .b-heavy { right: 14px; bottom: 58px; width: 76px; height: 76px; background: radial-gradient(circle at 40% 30%, #d6452ae0, #5a100ce0); }
-#buttons .b-fire { right: 98px; bottom: 102px; width: 66px; height: 66px; }
+#buttons button { position: absolute; width: 58px; height: 58px; border-radius: 50%; font: inherit; font-size: 14px; color: #fff; background: #0c0e1280; box-shadow: inset 0 0 0 1.5px #ffffff80; pointer-events: auto; touch-action: none; }
+#buttons .b-light { right: 92px; bottom: 18px; width: 76px; height: 76px; font-size: 18px; }
+#buttons .b-heavy { right: 14px; bottom: 58px; width: 76px; height: 76px; font-size: 18px; }
+#buttons .b-fire { right: 98px; bottom: 102px; width: 66px; height: 66px; font-size: 16px; }
 #buttons .b-special { right: 22px; bottom: 142px; width: 62px; height: 62px; }
 #buttons .b-jump { right: 178px; bottom: 74px; }
 #buttons .b-block { right: 178px; bottom: 10px; }
 #buttons .b-dodge { right: 172px; bottom: 140px; width: 54px; height: 54px; }
-#buttons .b-light svg, #buttons .b-heavy svg { width: 32px; height: 32px; }
-#buttons .b-fire, #buttons .b-special { background: conic-gradient(#ff8a2c calc(var(--full, 0) * 360deg), #2a191a 0); }
-#buttons .b-special { background: conic-gradient(#ffd070 calc(var(--full, 0) * 360deg), #2a191a 0); }
-#buttons .b-fire::before, #buttons .b-special::before { content: ""; position: absolute; inset: 5px; z-index: -1; border-radius: 50%; background: #1a0f10; }
-#buttons .b-fire, #buttons .b-special { isolation: isolate; }
-#buttons .ready::before { background: radial-gradient(circle at 40% 30%, #ff9a3e, #8d1f0c); }
-#buttons .ready svg { fill: #fff6e2; }
+/* Fire and Special: the ring fills up, and the word lights up when it is full */
+#buttons .b-fire span, #buttons .b-special span { opacity: .55; }
+#buttons .b-fire::before, #buttons .b-special::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#fff calc(var(--full, 0) * 360deg), transparent 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); }
+#buttons .ready span { opacity: 1; }
+#buttons button.held { color: #0c0e12; background: #fff; }
+#buttons button.held span { opacity: 1; }
+.touch #pauseButton { left: calc(50% - 36px); width: 72px; height: 72px; gap: 9px; clip-path: none; border-radius: 50%; background: #0c0e1280; box-shadow: inset 0 0 0 2.5px #ffffff80; }
+.touch #pauseButton i { width: 8px; height: 26px; background: #fff; }
 
 .turned #stick { left: calc(98px + env(safe-area-inset-top)); }
 .turned #buttons { right: env(safe-area-inset-bottom); }
