@@ -35,6 +35,7 @@ const BONE = "#ece2d0", DISPLAY = '"Grenze Gotisch", Georgia, serif', BODY = '"S
 const LOOKS = [
   { card: "#c8463a", glow: "#ff5a45" }, { card: "#4fae78", glow: "#5fe39a" }, { card: "#e8743b", glow: "#ff8a35" }, { card: "#9a76c9", glow: "#b98cff" }, { card: "#7fb8d6", glow: "#9be4ff" },
   { card: "#c9a02f", glow: "#ffc94a" }, { card: "#6f8fe0", glow: "#a9c8ff" }, { card: "#b0563a", glow: "#ff7a50" }, { card: "#9fb23f", glow: "#c4e05a" }, { card: "#e0862f", glow: "#ffa23a" },
+  { card: "#5aa6c9", glow: "#8fdcff" }, { card: "#a9a14e", glow: "#ffd76a" },
 ];
 const world3d = new Stage($("world"));
 
@@ -110,7 +111,7 @@ const readPlayer = i => readKeys(i) | readPad(i);
 
 const audio = new AudioManager(), announcer = new Announcer(audio);
 const speakAnnouncer = (text, options) => announcer.speak(text, options); // for example speakAnnouncer("Round 1", { dramatic: true })
-const THROAT = [0.8, 0.9, 0.56, 0.94, 0.86, 0.9, 0.74, 0.62, 0.72, 0.88]; // how deep each fighter's voice is: below 1 is deeper
+const THROAT = [0.8, 0.9, 0.56, 0.94, 0.86, 0.9, 0.74, 0.62, 0.72, 0.88, 0.64, 0.76]; // how deep each fighter's voice is: below 1 is deeper
 const wakeSound = e => { const first = !audio.ctx; audio.wake(!!e); if (first && audio.ctx) announcer.prepare(); };
 for (const name of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) addEventListener(name, wakeSound, true); // phones only count lifting the finger
 wakeSound(); // Browsers that know the game let the music start by itself. Everywhere else it is loaded now and starts with the first touch.
@@ -260,11 +261,11 @@ const fireColor = char => (OWN_FIRE[char] ? OWN_FIRE[char][1] : "#ff7a22");
 
 // Turns something that happened in the simulation into sound and light.
 // What landed: "blade", "blunt" or, for fists, feet and heads, nothing
-const BLUNT = new Set(["cane", "maul", "beaters", "marotte"]);
+const BLUNT = new Set(["cane", "maul", "beaters", "marotte", "thunderhammer"]);
 function struckWith(i) {
   const f = game.s.f[i], d = views[i].body.d, arm = d.weapon; if (f.st !== "attack") return null;
   const { limb, name } = techniqueOf(f.char, f.move, IDLE[f.char], d, f.seq);
-  if (limb !== "w" && limb !== "butt" && !(arm.carry && limb === "n") && !(arm.pair && limb === "f")) return null;
+  if (limb !== "w" && limb !== "butt" && !(arm.carry && limb === "n") && !((arm.pair || arm.off) && limb === "f")) return null;
   return limb === "butt" || name === "pommel" || BLUNT.has(arm.kind) ? "blunt" : "blade";
 }
 
@@ -312,7 +313,7 @@ function showEvent(e) {
     popup(e.x, -215, "Guard broken", 34, "#ffcf8a");
     shake = 15;
   } else if (e.k === "fire" && e.kind === "flame") {
-    play("fireball", e.x); blast(f.x + f.face * 60, -104, 62, f.char, 14); flash(f.x + f.face * 60, -100, 240, fireColor(f.char), 12); shake = Math.max(shake, 4);
+    play(f.char === 10 ? "zap" : "fireball", e.x); blast(f.x + f.face * 60, -104, 62, f.char, 14); flash(f.x + f.face * 60, -100, 240, fireColor(f.char), 12); shake = Math.max(shake, 4);
   } else if (e.k === "fire") {
     strike(e.i);
     if (e.kind === "wave") {
@@ -323,9 +324,9 @@ function showEvent(e) {
     }
     if (e.kind === "pyre") { shake = 9; flash(f.x, -90, 380, look.glow, 24); ring(f.x, 0, 170, look.glow, true); blast(f.x, -60, 130, f.char); for (let i = 0; i < 6; i++) scorch(f.x + (i - 2.5) * 44, 34, f.char, 90); }
   } else if (e.k === "burst") {
-    const c = e.kind === "bolt" ? "#cfe0ff" : "#ffb347";
+    const c = e.kind === "bolt" ? "#cfe0ff" : "#ffb347", march = f.char === 10; // four bolts in a row are a little smaller each
     play(e.kind === "bolt" ? "thunder" : "boom", e.x);
-    shake = Math.max(shake, 17); flash(e.x, -60, 520, c, 22); ring(e.x, 0, 240, c, true); dust(e.x, 18, 8);
+    shake = Math.max(shake, march ? 11 : 17); flash(e.x, -60, march ? 360 : 520, c, march ? 14 : 22); ring(e.x, 0, 240, c, true); dust(e.x, 18, 8);
     sparks(e.x, -20, 1, 18, 16, c); sparks(e.x, -20, -1, 18, 16, c);
     if (e.kind === "bomb") { blast(e.x, -70, 190, -1, 32); for (let i = 0; i < 5; i++) scorch(e.x + (i - 2) * 46, 30, -1, 100); }
     if (e.kind === "bomb") for (let i = 0; i < 20; i++) addBit("ember", e.x + rand(-60, 60), rand(-110, -10), rand(-5, 5), rand(-6, 0), rand(18, 44), rand(4, 13), i % 3 ? "#ff7a22" : "#ffd070");
@@ -336,6 +337,8 @@ function showEvent(e) {
       flash(x, -90, 220, look.glow, 14);
       for (let i = 0; i < 14; i++) addBit("dust", x + rand(-20, 20), -rand(10, 160), rand(-3, 3), rand(-2, 1), rand(16, 32), rand(12, 24), "#4b3568");
     }
+  } else if (e.k === "caught") { // the shield is back on the arm
+    play("blunt", e.x); ring(f.x + f.face * 20, f.y - 108, 46, look.glow); sparks(f.x + f.face * 24, f.y - 108, f.face, 8, 7, look.glow);
   } else if (e.k === "clash") {
     play("breakguard"); ring(e.x, e.y, 160, "#ffffff"); flash(e.x, e.y, 320, look.glow, 20); play("boom", e.x); blast(e.x, e.y, 170, -1, 30); shake = 14;
   } else if (e.k === "land") { play("land", f.x); dust(f.x, e.hard ? 14 : 5, e.hard ? 5 : 2.5); if (e.hard) shake = Math.max(shake, 7); }
@@ -363,6 +366,8 @@ const IDLE = [
   [22, -10, 24, 84, 46, 98, -26, -42, 34, -8, 138, 0, 40, 30],
   [6, -2, 26, 72, -34, 30, -16, -30, 24, 2, 104, 0, 38, 14],
   [10, -6, 24, 88, 64, 104, -28, -56, 38, -8, 122, 0, 48, 26],
+  [14, -10, 26, 84, 50, 96, -26, -42, 36, -6, 140, 0, 42, 28],
+  [14, -8, -22, 66, 56, 104, -28, -50, 40, -6, 226, 0, 30, 22],
 ];
 const POSE = {
   crouch: [24, -14, 74, 160, 66, 156, 20, -84, 84, -22, 172, 0, 30, 14],
@@ -399,6 +404,7 @@ function targetPose(f, clock, v) {
     if (f.st === "block") {
       const jolt = Math.max(0, 1 - f.t / 9); // the blow is felt through the guard
       p[0] -= 14 + 16 * jolt; p[1] -= 10 - 14 * jolt; p[12] = v.seen % 2 ? 8 : 58; p[2] += 12 * jolt; p[4] += 14 * jolt; if (v.seen % 2) { p[4] += 24; p[5] += 14; }
+      if (v.body.d.weapon.off) { p[2] = -30 + 10 * jolt; p[3] = 60; p[4] = 74 - 12 * jolt; p[5] = 112 + 10 * jolt; p[10] = 222; p[12] = 20; p[13] = 8; } // stands behind the shield
     } else { const b = Math.sin(clock * 0.08); p[0] += b; p[3] += 1.5 * b; p[5] -= 1.5 * b; }
     return [p, 0.45];
   }
@@ -442,7 +448,7 @@ function targetPose(f, clock, v) {
 }
 
 // How each fighter carries themselves: [pace, how far they shift their weight, how loose their hands are]
-const MANNER = [[0.9, 3.2, 0.8], [0.8, 2.6, 1.3], [0.62, 4.6, 0.8], [1.25, 4.2, 1], [0.9, 3, 0.9], [1.35, 5, 1.8], [1, 3.4, 1], [0.72, 4.4, 0.8], [0.8, 2.4, 0.9], [1.15, 4.4, 1.5]];
+const MANNER = [[0.9, 3.2, 0.8], [0.8, 2.6, 1.3], [0.62, 4.6, 0.8], [1.25, 4.2, 1], [0.9, 3, 0.9], [1.35, 5, 1.8], [1, 3.4, 1], [0.72, 4.4, 0.8], [0.8, 2.4, 0.9], [1.15, 4.4, 1.5], [0.76, 4, 0.9], [0.92, 2.8, 0.7]];
 
 /*
  * Keeps the feet on the ground. A foot that carries weight stays exactly where it was put while the
@@ -558,6 +564,7 @@ function updateView(v, f, frozen, scene = null) {
   // A blow is driven off the planted foot: it stays put while the hips travel over it
   if (!tech || !tech.plant || Math.abs(v.spin % 360) > 25) { v.foot = null; v.shift *= striking ? 0.9 : 0.84; }
   v.body.lift = v.hop - f.y;
+  v.body.unshielded = scene ? !!scene.away : f.st !== "win" && !!game && views[v.side] === v && game.s.shots.some(p => p.own === v.side && p.kind === "shield");
   v.body.setPose(full, v.clock, move * 0.9, shift + v.shift, lively * Math.sin(v.clock * MANNER[f.char][0] * 0.05 + f.char), v.hold);
   const P = v.body.pose3.p, turned = v.spin * Math.PI / 180, cosT = Math.cos(turned), sinT = Math.sin(turned), at = i => ({ x: P[i].x * cosT - P[i].z * sinT, y: -P[i].y - v.hop });
   if (tech && tech.plant && Math.abs(v.spin % 360) <= 25) {
@@ -657,6 +664,11 @@ function drawAura(f, v) {
   if (f.char === 1) glow(...blade(74), 26 + 4 * Math.sin(v.clock * 0.2), v.look.glow, 0.4);
   if (f.char === 2) { const [bx, by] = blade(68); glow(bx, by, 46 + 5 * Math.sin(v.clock * 0.12), v.look.glow, 0.32); if (v.clock % 8 === 0) addBit("ember", bx + rand(-16, 16), by, rand(-0.3, 0.3), rand(-1.4, -0.4), 30, 2.4, v.look.glow); }
   if (f.char === 6) for (const other of [false, true]) { const q = blade(43, other); glow(...q, 17 + 3 * Math.sin(v.clock * 0.3), v.look.glow, 0.45); if ((v.clock + (other ? 5 : 0)) % 11 < 2) zigzag(...q, q[0] + rand(-24, 24), q[1] + rand(-24, 24), "#cfe0ff", 1.5); }
+  if (f.char === 10 || f.char === 11) { // the storm in the axe, and the one shut in the hammer
+    const [bx, by] = blade(f.char === 10 ? 62 : 58), hot = m && m.heavy; glow(bx, by, (hot ? 52 : 32) + 4 * Math.sin(v.clock * 0.24), v.look.glow, hot ? 0.6 : 0.4);
+    if (v.clock % (hot ? 5 : 26) < 2) zigzag(bx, by, bx + rand(-34, 34), by + rand(-34, 34), v.look.glow, 1.6);
+    if (f.char === 10 && m && m.special && f.t < m.startup) for (let i = 0; i < 2; i++) zigzag(bx + rand(-120, 120), -660, bx, by, v.look.glow, 1.2 + 2 * f.t / m.startup, 0.08); // the sky answers
+  }
   const burning = { 1: 14 }[f.char];
   if (burning) for (const k of ["haF", "haB"]) {
     glow(...hand(k), (burning + Math.sin(v.clock * 0.3) * 3) * (m ? 1.5 : 1), v.look.glow, 0.6);
@@ -696,12 +708,34 @@ function zigzag(x0, y0, x1, y1, color, width, wild = 0.16) {
   ctx.globalAlpha = 1;
 }
 
+// Bastion's shield seen flat, for when it flies: drawn once
+let shieldArt = null;
+function shieldPicture() {
+  if (shieldArt) return shieldArt;
+  const c = (shieldArt = document.createElement("canvas")); c.width = c.height = 192; const g = c.getContext("2d"); g.translate(96, 96); g.scale(2.35, 2.35);
+  const six = (w, h, t) => { g.beginPath(); for (const [x, y] of [[0, h], [w * 0.5, h * 0.97], [w, t], [w * 0.86, -h * 0.3], [w * 0.4, -h * 0.78], [0, -h], [-w * 0.4, -h * 0.78], [-w * 0.86, -h * 0.3], [-w, t], [-w * 0.5, h * 0.97]]) g.lineTo(x, -y); g.closePath(); };
+  const metal = (a, b, d) => { const k = g.createLinearGradient(-24, -30, 24, 34); k.addColorStop(0, a); k.addColorStop(0.45, b); k.addColorStop(1, d); return k; };
+  g.fillStyle = metal("#f0d08a", "#a97f38", "#4e3717"); six(26, 37, 20); g.fill(); g.fillStyle = metal("#66704f", "#383f2b", "#191d13"); six(21.6, 32, 17.5); g.fill();
+  g.fillStyle = metal("#f0d08a", "#b98d42", "#6b4c20"); g.beginPath(); for (const [x, y] of [[-8, -12], [8, -12], [6.6, 8], [9, 11], [9, 20], [5, 20], [5, 16], [2, 16], [2, 20], [-2, 20], [-2, 16], [-5, 16], [-5, 20], [-9, 20], [-9, 11], [-6.6, 8]]) g.lineTo(x, -y); g.fill();
+  g.beginPath(); for (const [x, y] of [[0, -27], [8, -17], [0, -21], [-8, -17]]) g.lineTo(x, -y); g.fill(); g.fillStyle = "#fff0b8"; g.fillRect(-3, 2, 6, 9);
+  return c;
+}
+
 function drawShots(s, clock) {
   for (const p of s.shots) {
     const look = views[p.own].look;
     if (p.kind === "flame") {
       const R = CHARS[p.char].fire.size * 1.3, tone = fireColor(p.char), back = -p.dir * Math.PI / 2, grow = Math.min(1, p.t / 7), beat = 1 + 0.08 * Math.sin(clock * 0.9);
       ctx.globalCompositeOperation = "lighter";
+      if (p.char === 10) { // Torvald throws lightning, not fire: a knot of it, tearing at the air and the floor
+        glow(p.x, 0, R * 5, tone, 0.45, 0.16); glow(p.x, p.y, R * 3.4, tone, 0.7);
+        for (let i = 0; i < 5; i++) { const a = clock * 0.9 + i * TAU / 5, r = R * rand(1.1, 1.9); zigzag(p.x, p.y, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, tone, 2.2, 0.3); }
+        for (let i = 0; i < 2; i++) zigzag(p.x - p.dir * rand(90, 170) * grow, p.y + rand(-R, R), p.x, p.y, tone, 2.6, 0.22);
+        if (clock % 4 < 2) zigzag(p.x, p.y, p.x + rand(-50, 50), 0, tone, 1.6);
+        glow(p.x, p.y, R * 1.3 * beat, "#ffffff", 0.95); ctx.globalCompositeOperation = "source-over";
+        if (!paused) addBit("spark", p.x, p.y + rand(-R, R), -p.dir * rand(2, 8), rand(-3, 3), rand(10, 20), 2, tone);
+        continue;
+      }
       glow(p.x, 0, R * 5, tone, 0.45, 0.16); glow(p.x, p.y, R * 3.6, tone, 0.6);
       for (const [seed, size, long, a] of [[2, 2.1, 1.5, 0.75], [9, 1.7, 1.15, 1], [15, 1.25, 0.8, 1]]) flame(ctx, p.x + p.dir * R * 0.75, p.y + Math.sin(clock * 0.5 + seed) * 3, R * size * beat, { char: p.char, seed, time: clock * 1.8, lean: back, tall: long * grow, alpha: a });
       burst(ctx, p.x, p.y, R * 1.7, 0.3 + (clock % 14) / 60, { char: p.char, turn: clock * 0.25 * p.dir });
@@ -736,10 +770,19 @@ function drawShots(s, clock) {
       ctx.restore();
       ctx.globalCompositeOperation = "lighter"; const a = clock * 0.2 * p.dir - Math.PI / 2; glow(p.x + Math.cos(a) * 22, p.y + Math.sin(a) * 22, 26 + rand(0, 8), "#ffc060", 1); ctx.globalCompositeOperation = "source-over";
       addBit("spark", p.x + Math.cos(a) * 22, p.y + Math.sin(a) * 22, rand(-3, 3), rand(-3, 2), 12, 2, "#ffc060");
+    } else if (p.kind === "shield") {
+      const turn = clock * 0.62 * p.dir, speed = Math.min(1, Math.abs(p.vx) / 16);
+      ctx.globalCompositeOperation = "lighter"; glow(p.x, 0, 90, look.glow, 0.3, 0.16); glow(p.x, p.y, 84, look.glow, 0.5);
+      for (let i = 1; i < 5; i++) glow(p.x - Math.sign(p.vx) * i * 20 * speed, p.y, 46 - i * 6, look.glow, 0.36 - i * 0.06);
+      ctx.strokeStyle = look.glow; ctx.lineCap = "round"; for (const [r, a, w] of [[46, 0.55, 5], [38, 0.35, 3]]) for (let i = 0; i < 2; i++) { ctx.globalAlpha = a; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(p.x, p.y, r, turn + i * Math.PI - 1.2 * p.dir, turn + i * Math.PI, p.dir < 0); ctx.stroke(); }
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(turn); ctx.scale(0.86, 1.02); ctx.drawImage(shieldPicture(), -43, -43, 86, 86); ctx.restore();
+      if (clock % 3 === 0) addBit("spark", p.x, p.y + rand(-20, 20), -Math.sign(p.vx) * rand(1, 5), rand(-2, 2), 14, 2, look.glow);
     } else if (p.kind === "blast") {
       const t = p.t / 16; ctx.globalCompositeOperation = "lighter";
       burst(ctx, p.x, -70, 210, t * 0.8); glow(p.x, -60, 170 * (0.6 + t * 0.6), "#ff7a22", (1 - t) * 0.7); glow(p.x, -60, 100 * (0.7 + t * 0.5), "#ffe0a0", 1 - t); ctx.globalCompositeOperation = "source-over";
-    } else if (p.kind === "bolt") {
+    } else if ((p.kind === "bolt" || p.kind === "storm") && p.t < 0) { // still on its way down
+    } else if (p.kind === "bolt" || p.kind === "storm") {
       ctx.globalCompositeOperation = "lighter";
       if (p.t < Sim.BOLT_DELAY) { const u = p.t / Sim.BOLT_DELAY; glow(p.x, 0, 90, "#a9c8ff", 0.3 + u * 0.6, 0.2); ctx.strokeStyle = "#cfe0ff"; ctx.globalAlpha = u; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, 0, 70 - 34 * u, (70 - 34 * u) * 0.2, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; if (clock % 3 === 0) zigzag(p.x + rand(-40, 40), 0, p.x + rand(-40, 40), -rand(20, 70), "#a9c8ff", 1.4); }
       else { const k = 1 - (p.t - Sim.BOLT_DELAY) / 12; glow(p.x, -40, 230, "#a9c8ff", k); for (let i = 0; i < 3; i++) zigzag(p.x + rand(-90, 90), -640, p.x + rand(-10, 10), 0, "#a9c8ff", 2.6 * k + 1, 0.07); }
@@ -1187,8 +1230,10 @@ function paintEntrance(s, who) {
   ctx.save();
   e.draw(entranceTime(s), {
     x, face: f.face, hand, between: (a, b) => { const p = hand(a), q = hand(b); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; },
+    tip: l => { const p = v.body.tip(l), a = v.spin * Math.PI / 180; return [x + (p.x * Math.cos(a) - p.z * Math.sin(a)) * f.face, y - p.y - v.hop]; },
+    shield: (sx, sy, turn) => { ctx.globalCompositeOperation = "lighter"; glow(sx, sy, 84, color, 0.5); glow(sx, 0, 80, color, 0.25, 0.16); ctx.globalCompositeOperation = "source-over"; ctx.save(); ctx.globalAlpha = 1; ctx.translate(sx, sy); ctx.rotate(turn); ctx.drawImage(shieldPicture(), -44, -48, 88, 96); ctx.restore(); },
     glow: (gx, gy, r, a) => { ctx.globalCompositeOperation = "lighter"; glow(gx, gy, r, color, a); ctx.globalCompositeOperation = "source-over"; },
-    bolt: (x0, y0, x1, y1, w) => { ctx.globalCompositeOperation = "lighter"; zigzag(x0, y0, x1, y1, "#a9c8ff", w, 0.1); ctx.globalCompositeOperation = "source-over"; },
+    bolt: (x0, y0, x1, y1, w) => { ctx.globalCompositeOperation = "lighter"; zigzag(x0, y0, x1, y1, f.char === 6 ? "#a9c8ff" : color, w, 0.1); ctx.globalCompositeOperation = "source-over"; },
     orb: (ox, oy, r) => { ctx.fillStyle = "#050806"; ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, q = r * (1 + 0.13 * Math.sin(a * 5 + clock * 0.4)); ctx.lineTo(ox + Math.cos(a) * q, oy + Math.sin(a) * q); } ctx.closePath(); ctx.fill(); ctx.stroke(); },
     bomb: (bx, by, a) => { ctx.fillStyle = "#1a1312"; ctx.strokeStyle = "#6b5a50"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(bx, by, 9, 0, TAU); ctx.fill(); ctx.stroke(); ctx.globalCompositeOperation = "lighter"; glow(bx + Math.cos(a) * 13, by + Math.sin(a) * 13, 13, "#ffc060", 1); ctx.globalCompositeOperation = "source-over"; },
     vial: (vx, vy, k) => { ctx.globalAlpha = k; ctx.fillStyle = "#c4e05a"; ctx.beginPath(); ctx.ellipse(vx, vy - 4, 4, 6, 0, 0, TAU); ctx.fill(); ctx.fillStyle = "#e8e0d0"; ctx.fillRect(vx - 1.6, vy - 16, 3.2, 7); ctx.globalAlpha = 1; },
@@ -1468,7 +1513,7 @@ function pose(slot, char, alt, x, face, turn, size, won, y = 0) {
 }
 
 // Behind the title and the menus two fighters go at each other: a real fight, played by the computer on both sides, without a sound.
-const hero = { list: [3, 7, 4, 0, 8, 9, 5, 1, 6, 2], n: Math.floor(Math.random() * 10), time: 0, fight: null, veil: 1 };
+const hero = { list: [3, 7, 4, 0, 10, 11, 8, 9, 5, 1, 6, 2], n: Math.floor(Math.random() * 12), time: 0, fight: null, veil: 1 };
 const SHOW_TICKS = 960; // 16 seconds, then the next two
 const center = () => (screen === "title" ? 0 : 268); // where on the screen the fight is, counted from the middle: the menu has the left side
 
@@ -1685,7 +1730,8 @@ function onKey(e) {
   }
   if (screen === "select" && $("help").hidden) {
     const now = pick.chars[mySlot()];
-    const row = Math.floor(now / 5), go = { ArrowLeft: row * 5 + (now + 4) % 5, KeyA: row * 5 + (now + 4) % 5, ArrowRight: row * 5 + (now + 1) % 5, KeyD: row * 5 + (now + 1) % 5, ArrowUp: (now + 5) % 10, KeyW: (now + 5) % 10, ArrowDown: (now + 5) % 10, KeyS: (now + 5) % 10 }[e.code];
+    const across = CHARS.length / 2, row = Math.floor(now / across) * across, left = row + (now + across - 1) % across, right = row + (now + 1) % across, other = (now + across) % CHARS.length;
+    const go = { ArrowLeft: left, KeyA: left, ArrowRight: right, KeyD: right, ArrowUp: other, KeyW: other, ArrowDown: other, KeyS: other }[e.code];
     if (pick.turn > 1) return;
     if (go !== undefined) choose(go, false);
     else if (["Enter", "KeyF", "KeyK"].includes(e.code)) { e.preventDefault(); choose(now, true); }

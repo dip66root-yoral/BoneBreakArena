@@ -360,6 +360,11 @@ export class Fighter3D {
     const a = (this.blade = angle(pose[10], p[7].y)), at = V(1.4, deep, 0).applyMatrix4(m[7]);
     const put = (bone, a, at, side) => bones[bone].matrix.makeRotationFromEuler(TURN.set(0, side, a - Math.PI, "YXZ")).setPosition(at);
     put(17, a, at, 0.12);
+    if (arm.off) { // the shield lies across the forearm, always turned to the opponent, and tips with the arm
+      const tilt = Math.max(-46, Math.min(46, (pose[5] - 104) * 0.4)) + (pose[0] - 12) * -0.35 - pose[11], grip = V().copy(p[9]).lerp(p[10], 0.72);
+      bones[18].matrix.makeRotationFromEuler(TURN.set(0, -0.72, tilt * DEG, "ZYX")); const out = V(1, 0, 0).transformDirection(bones[18].matrix);
+      bones[18].matrix.setPosition(grip.addScaledVector(out, 7)); if (this.unshielded) bones[18].matrix.scale(X.setScalar(0.001)); // while it is out flying
+    }
     if (arm.pair) put(18, angle(carried(pose[4], pose[5]), p[10].y), V(1.4, deep, 0).applyMatrix4(m[10]), -0.12);
     if (arm.hold && hold > 0.01) {
       const line = V(Math.sin(a), -Math.cos(a), 0), from = p[8], span = (d.arm + d.fore) * 0.97, [lo, hi] = arm.hold, gap = V().subVectors(at, from), mid = -gap.dot(line), miss = gap.lengthSq() - mid * mid, free = Math.sqrt(Math.max(0, span * span - miss));

@@ -5,7 +5,7 @@
  * A clip is a list of keys: [frame, pose, height off the ground]. Poses are described as in moves.js; the body glides
  * from one key to the next, and {} is the fighter's own guard.
  */
-const ACROBAT = new Set([3, 5, 9]), HEAVY = new Set([2, 7]);
+const ACROBAT = new Set([3, 5, 9]), HEAVY = new Set([2, 7, 10]);
 const HANDS_UP = { n: [168, 178], f: [164, 176] }, FLAT = { N: { a: [14, -10] }, F: { a: [2, -14] } };
 
 const CLIPS = {
@@ -31,6 +31,8 @@ const CLIPS = {
   habit7: [[0, {}], [16, { lean: 6, head: -20, yaw: 50, n: [30, 120], f: [60, 40], out: 50 }], [22, { lean: 14, head: -8, yaw: 50, n: [24, 134], f: [50, 30], out: 24 }], [32, { lean: 6, head: -20, yaw: 50, n: [30, 120], f: [60, 40], out: 50 }], [38, { lean: 14, head: -8, yaw: 50, n: [24, 134], f: [50, 30], out: 24 }], [58, { lean: 40, head: -30, n: [-10, 40], f: [0, 50], out: 40 }], [70, { lean: 34, head: -14, n: [-6, 44], f: [4, 54], out: 40 }], [90, {}]],
   habit8: [[0, {}], [20, { lean: 2, head: 10, f: [106, 212], w: 40, n: [30, 40] }], [34, { lean: 14, head: 18, f: [100, 204], w: 30, n: [30, 40] }], [50, { lean: 0, head: -4, f: [60, 80], w: 40, n: [40, 60] }], [66, { n: [70, 80], w: 200, f: [-34, 30] }], [90, { w: 464 }]],
   habit9: [[0, {}], [20, { lean: -8, head: -8, yaw: 20, n: [120, 160], f: [40, 60], out: 50 }], [42, { lean: 6, head: 6, yaw: 60, n: [40, 60], f: [120, 160], out: 50 }], [64, { lean: -4, head: -8, yaw: 10, n: [96, 120], f: [80, 100], out: 60 }], [90, {}]],
+  habit10: [[0, {}], [20, { yaw: 30, head: -22, lean: -4, n: [60, 100], f: [20, 40], w: 178, hold: 0 }], [48, { yaw: 30, head: -26, lean: -6, n: [150, 172], f: [16, 34], w: 182, hold: 0 }], [62, { yaw: 30, head: -20, n: [140, 164], f: [16, 34], w: 180, hold: 0 }], [90, {}]], // lifts the axe and listens to the sky
+  habit11: [[0, {}], [18, { yaw: 40, n: [40, 100], f: [60, 100] }], [26, { yaw: 30, n: [66, 82], f: [60, 100] }], [34, { yaw: 42, n: [36, 104], f: [60, 100] }], [42, { yaw: 30, n: [66, 82], f: [60, 100] }], [58, { yaw: 50, head: 8, n: [10, 60], f: [70, 120] }], [90, {}]], // knocks the hammer on the shield's rim, twice
 
   // ----- Winning. The last pose is held. -----
   win0: [[0, {}], [16, { ...WIN_STAND(), n: [150, 170], w: 200 }], [26, { ...WIN_STAND(), lean: 20, n: [40, 30], w: 20 }], [44, { ...WIN_STAND(), n: [60, 110], w: 210, head: 14 }], [64, { ...WIN_STAND(), head: 20, n: [20, 110], f: [20, 90], w: -40 }]], // flicks the blade clean and puts it away
@@ -43,6 +45,8 @@ const CLIPS = {
   win7: [[0, {}], [16, { lean: 40, head: 10, n: [20, 50], f: [24, 54], out: 30, N: -0.36, F: 0.36, h: 0.8 }], [34, { lean: -26, head: -34, n: [110, 150], f: [106, 146], out: 70, N: -0.36, F: 0.36, h: 0.95 }], [62, { lean: -26, head: -36, n: [114, 156], f: [110, 152], out: 72, N: -0.36, F: 0.36, h: 0.95 }], [84, { lean: 4, head: -6, n: [30, 130], f: [20, 50], out: 40, N: -0.3, F: 0.3, h: 0.96 }]],
   win8: [[0, {}], [18, { ...WIN_STAND(), n: [40, 50], w: 10 }], [36, { ...WIN_STAND(), n: [40, 50], f: [106, 212], w: 10, head: 14 }], [56, { ...WIN_STAND(), lean: 40, head: 10, n: [40, 46], f: [70, 60], w: 10 }], [84, { ...WIN_STAND(), n: [40, 50], f: [40, 60], w: 8, head: 4 }]],
   win9: [[0, {}], [16, { ...WIN_STAND(), n: [90, 90], f: [90, 90], out: 66, spin: 0 }], [54, { ...WIN_STAND(), n: [130, 150], f: [120, 140], out: 60, spin: -720 }], [76, { ...WIN_STAND(), lean: -10, head: -16, n: [160, 176], f: [40, 120], out: 40, spin: -720 }]],
+  win10: [[0, {}], [16, { ...WIN_STAND(), lean: 14, n: [30, 40], f: [20, 40], w: 40 }], [36, { ...WIN_STAND(), lean: -10, head: -20, n: [160, 176], f: [30, 60], w: 182, out: 26 }], [60, { ...WIN_STAND(), lean: -12, head: -26, n: [164, 178], f: [100, 150], w: 182, out: 46 }], [90, { ...WIN_STAND(), lean: -6, head: -14, n: [160, 176], f: [10, 30], w: 180, out: 26 }]], // the axe up into the lightning
+  win11: [[0, {}], [18, { ...WIN_STAND(), n: [80, 120], f: [70, 110], h: 0.94 }], [26, { ...WIN_STAND(), lean: 10, n: [64, 76], f: [66, 104], h: 0.92 }], [44, { ...WIN_STAND(), n: [150, 172], f: [60, 100], head: -10 }], [80, { ...WIN_STAND(), lean: 0, head: -4, n: [10, 26], f: [54, 100], w: 24 }]], // one blow on the shield, a salute, and at ease behind it
 };
 function WIN_STAND() { return { lean: -2, head: -4, yaw: 40, n: [8, 20], f: [8, 22], N: -0.14, F: 0.14, h: 0.985, out: 16 }; }
 
@@ -80,8 +84,8 @@ const HURT = {
   reel: { lean: -40, head: -30, yaw: 90, n: [70, 40], f: [110, 80], out: 60, N: -0.66, F: [0.42, 0.14], h: 0.8 },
   spun: { lean: 10, head: 20, yaw: 0, n: [60, 40], f: [50, 30], out: 66, N: -0.4, F: 0.36, h: 0.82 },                  // knocked right round
 };
-const LANDS = { belly: "cleave buttend twinfall bodyhook knee kneeup side snap thrust farthrust shoulder palms halfmoon bodyslam", chin: "uppercut uplift palmrise flash highsnap riser risekick toss",
-  turned: "hookpull twirl scissor hook cross slap claw round high crescent heelhook chop club backfist reverse elbow", legs: "sweep lowspin lowkick lowcut lowblow stomp" };
+const LANDS = { belly: "bash cleave buttend twinfall bodyhook knee kneeup side snap thrust farthrust shoulder palms halfmoon bodyslam", chin: "bashrise uppercut uplift palmrise flash highsnap riser risekick toss",
+  turned: "rimshot thunderclap hookpull twirl scissor hook cross slap claw round high crescent heelhook chop club backfist reverse elbow", legs: "sweep lowspin lowkick lowcut lowblow stomp" };
 const LANDED = Object.fromEntries(Object.entries(LANDS).flatMap(([k, names]) => names.split(" ").map(n => [n, k])));
 // How a blow is taken: from what struck, how hard, and a little variety
 function reaction(tech, move, heavy, seq) {

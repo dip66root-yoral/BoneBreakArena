@@ -103,6 +103,14 @@ const TECH = {
   scissor: { limb: "n", wind: { lean: -8, yaw: 14, n: [136, 180], f: [30, 30], out: 64, ...BACK }, hit: { lean: 28, yaw: 2, n: [84, 76], f: [88, 104], out: 6, ...DEEP }, past: { lean: 36, yaw: -6, n: [30, 40], f: [120, 140], out: -8, ...DEEP } },
   twinfall: { limb: "n", wind: { lean: -24, head: -8, yaw: 16, n: [170, 206], f: [160, 200], out: 26, N: -0.46, F: [0.34, 0.08], h: 0.93 }, hit: { lean: 40, yaw: 0, n: [80, 76], f: [76, 72], out: 10, ...DEEP }, past: { lean: 54, yaw: 0, n: [34, 22], f: [30, 20], out: 12, ...DEEP } },
 
+  // ----- Behind a shield -----
+  bash: { limb: "f", wind: { w: 228, lean: -4, yaw: 6, n: [-10, 84], f: [18, 130], ...BACK }, hit: { w: 216, lean: 30, yaw: 62, n: [-36, 60], f: [82, 96], ...DEEP }, past: { w: 228, lean: 26, yaw: 54, n: [-30, 70], f: [76, 100], ...LUNGE } }, // the whole body behind its face
+  rimshot: { limb: "f", wind: { w: 228, lean: 8, yaw: -44, n: [20, 100], f: [30, 158], ...BACK }, hit: { w: 216, lean: 20, yaw: 60, n: [-30, 50], f: [92, 104], out: 26, ...LUNGE }, past: { w: 228, lean: 12, yaw: 84, n: [-40, 40], f: [104, 92], out: 48, ...LUNGE } }, // backhanded, with the edge
+  bashrise: { limb: "f", wind: { w: 228, lean: 38, yaw: 20, n: [-30, 60], f: [4, 74], ...SINK }, hit: { w: 216, lean: -4, head: -12, yaw: 58, n: [-40, 40], f: [118, 150], ...TALL }, past: { w: 228, lean: -14, head: -20, yaw: 64, n: [-46, 30], f: [152, 174], ...TALL, h: 1 } },
+  discus: { limb: "f", wind: { w: 228, lean: 26, yaw: -60, n: [40, 90], f: [-30, 30], ...SINK, spin: 60 }, hit: { w: 216, lean: 24, yaw: 60, n: [-50, 10], f: [92, 90], out: 18, ...DEEP, spin: 0 }, past: { w: 228, lean: 32, yaw: 78, n: [-60, 0], f: [84, 70], out: 30, ...DEEP, spin: -24 } }, // wound up like a discus thrower
+  thunderclap: { limb: "n", wind: { lean: -18, head: -8, yaw: 40, n: [150, 200], f: [84, 104], out: 40, ...BACK }, hit: { lean: 34, yaw: -20, n: [80, 74], f: [74, 100], out: 4, ...DEEP }, past: { lean: 40, yaw: -34, n: [52, 40], f: [80, 104], out: 8, ...DEEP } }, // hammer over the shield's rim
+  skyfall: { limb: "w", wind: { lean: -20, head: -26, yaw: 34, n: [172, 184], f: [166, 182], w: 184, N: -0.34, F: [0.24, 0.05], h: 0.97 }, hit: { lean: 58, head: -8, yaw: 4, n: [44, 24], f: [36, 20], w: 52, ...SINK, F: 0.58, h: 0.5 }, past: { lean: 60, head: -20, yaw: 4, n: [40, 20], f: [32, 16], w: 46, ...SINK, F: 0.58, h: 0.48 } }, // calls the storm down into the axe, and drives it into the ground
+
   // ----- In the air -----
   airpunch: { limb: "n", wind: { lean: -4, yaw: 60, n: [0, 96], f: [40, 110], ...TUCK }, hit: { lean: 32, yaw: -26, n: [72, 68], f: [-30, 20], ...TRAIL }, past: { lean: 34, yaw: -36, n: [54, 44], f: [-30, 30], ...TRAIL } },
   airsmash: { limb: "n", wind: { lean: -24, head: -8, yaw: 24, n: [188, 214], f: [178, 210], ...TUCK }, hit: { lean: 44, yaw: -8, n: [62, 54], f: [56, 50], ...TRAIL }, past: { lean: 56, yaw: -10, n: [20, 0], f: [16, 0], ...TRAIL } },
@@ -144,6 +152,8 @@ const FORMS = [
   "cut/buttend halfmoon/elbow rise/headbutt skewer/shoulder lowcut/stomp cleave/overhead spincut/cleave riser/toss leapcut/gore aircut aircleave charge heave",        // Brakka: a woodcutter's swing behind horns
   "thrust/snap cut/pommel snap/rise thrust/reverse lowcut/lowkick draw/halfmoon spincut/overhead riser farthrust/dashcut aircut aircleave scatter swordfire",          // Dr. Corvin: fences with a cane
   "thrust/buttend twirl/crescent halfmoon/kneeup thrust/skewer lowcut/sweep spincut/tornado twirl/overhead riser/flash farthrust/flykick aircut/airkick aircleave/airwheel pyre swordfire/spitfire", // Suri: a burning staff that never stops turning
+  "cut/buttend rise/hookpull cleave/elbow shoulder/skewer lowcut/stomp overhead/cleave spincut/leapcut riser/uplift leapcut/dashcut aircut aircleave skyfall swordfire/heave", // Torvald: an axe swung the way weather moves
+  "bash/rimshot cut/hook thunderclap/bashrise bash/pommel lowcut/lowkick overhead/thunderclap spincut/leapcut bashrise/riser leapcut/bodyslam airpunch/aircut airsmash discus throwfire", // Bastion: shield first, hammer after
 ].map(line => Object.fromEntries("l1 l2 l3 step low heavy heavy2 launch long airL airH special fire".split(" ").map((k, i) => [k, line.split(" ")[i].split("/")])));
 
 // ===== Turning the descriptions into angles =====

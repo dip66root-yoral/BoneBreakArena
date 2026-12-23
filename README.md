@@ -1,6 +1,6 @@
 # Bonebreak Arena
 
-An original dark martial arts 1v1 fighting game for the browser: ten 3D fighters, a burning temple courtyard, online play, and touch controls for phones. Made by Dip.
+An original dark martial arts 1v1 fighting game for the browser: twelve 3D fighters, a burning temple courtyard, online play, and touch controls for phones. Made by Dip.
 
 ## Run it
 
@@ -42,6 +42,8 @@ To feel what a slow connection is like, add `?lag=100` to the address. It delays
 | Brakka, Iron Ox | Double axe | Stampede: armored charge |
 | Dr. Corvin, Plague Doctor | Needle cane | Black Miasma: poison cloud that blocks the way |
 | Suri, Flame Dancer | Burning staff | Rising Pyre: spinning column of fire |
+| Torvald, Thunder God | Storm axe | Wrath of the Sky: lightning marches across the arena |
+| Bastion, Shield Captain | Shield and thunder hammer | Homeward Shield: flies out, breaks any fire on the way, and comes back |
 
 ## Controls
 
@@ -90,7 +92,7 @@ A stick appears under your left thumb: slide to move, up to jump, down to crouch
 | `public/models/`, `public/arena/` | Finished fighter models and courtyard pictures, made by `tools/` |
 | `tools/` | Sculpts the fighters and draws the courtyard. Only needed to change how they look (see `tools/bake.mjs`) |
 | `public/audio-manager.js` | Plays and mixes the sounds: layered hits, combo pitch, K.O. slow motion, compressor and limiter |
-| `public/announcer.js` | The announcer. Plays the recordings in `public/voice/` (K.O., Perfect and Draw are a computer voice made with Kokoro), and uses the browser's own speech for any line without one (see `HOW-TO.txt` there) |
+| `public/announcer.js` | The announcer. Plays the recordings in `public/voice/` (K.O., Perfect, Draw and the lines for Torvald and Bastion are a computer voice made with Kokoro), and uses the browser's own speech for any line without one (see `HOW-TO.txt` there) |
 | `public/sounds.js` | Makes every sound effect from numbers, no recordings |
 | `public/music/` | The background music, composed by `tools/music.mjs`. How loud it is: `MUSIC` in `public/audio-manager.js` |
 | `public/game.js` | Keyboard, effects, health bars, menus and online smoothing |

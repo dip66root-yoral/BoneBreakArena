@@ -6,6 +6,7 @@
  *         ease: "in" starts slowly and ends fast, "out" the other way round, "line" keeps one speed
  * camera  [frame, x from the mark, height, zoom]
  * events  [frame, what happens]      hide    [from, to] while the fighter cannot be seen
+ * away    [from, to] while the shield is out of the hand
  * tint    colors the body: returns [color, amount]      draw    extra light, painted every picture
  * call    the frame on which the announcer says the name      card    the frame on which the name is written, later for those who walk in through it
  * `fx` is the small set of effects made in game.js (section 11): sounds, sparks, embers, dust, rings, light and shaking.
@@ -113,6 +114,34 @@ const ENTRANCES = [
     events: [[2, fx => fx.sound("suriCall", 0.8)], ...[60, 84, 108, 132].map(t => [t, fx => { fx.sound("suriCall", 1); fx.sound("whoosh", 1.8); }]), ...Array.from({ length: 34 }, (_, i) => [46 + i * 3, fx => { fx.hands(2); fx.fireRing(1 + Math.floor(i / 6), 40 + i * 4); }]), [150, fx => fx.call()],
       [168, fx => { fx.strike(); fx.flash(640, 34); fx.floor(260); fx.shake(12); fx.embers(50, 60, 8); }], ...Array.from({ length: 12 }, (_, i) => [168 + i * 3, fx => { fx.embers(7, 50, 6); fx.hands(3); }]), [206, fx => { fx.sound("boom", 0.8); fx.sound("land", 2); fx.shake(18); fx.flash(620, 28); fx.floor(320); fx.fireRing(40, 170); fx.dust(10, 7); }], ...Array.from({ length: 14 }, (_, i) => [210 + i * 4, fx => fx.fireRing(3, 170)])],
   },
+  { // Torvald: comes down with the lightning, axe first, wrenches it out of the stones and lifts it for a second bolt
+    call: 240, card: 96, camera: [[0, 60, -120, 1.35], [40, 40, -30, 1.7], [118, 0, -16, 1.8], [166, 0, -74, 1.5], [210, 0, -74, 1.45], [300, 60, -14, 1.55]],
+    keys: [[0, { ...STAND, lean: 8, head: 10, n: [10, 30], f: [14, 34], w: 40 }, { x: -60, y: 620 }], [30, { ...STAND, lean: 0, n: [120, 150], f: [120, 150], w: 170, N: { a: [40, -30] }, F: { a: [60, -10] } }, { x: -10, y: 560 }], [46, { lean: 58, head: -8, yaw: 10, n: [44, 24], f: [36, 20], w: 50, N: -0.44, F: 0.56, h: 0.46 }, { x: 0, y: 0, ease: "in" }], [104, { lean: 54, head: 10, yaw: 14, n: [44, 26], f: [36, 22], w: 50, N: -0.44, F: 0.56, h: 0.47 }, { x: 0 }],
+      [140, { ...STAND, lean: 10, head: -6, yaw: 40, n: [40, 60], f: [20, 36], w: 60, hold: 0, ...WIDE }], [176, { ...STAND, lean: -12, head: -26, n: [164, 178], f: [40, 70], w: 182, hold: 0, out: 30, ...WIDE, h: 0.95 }], [214, { ...STAND, lean: -14, head: -28, n: [166, 178], f: [60, 100], w: 182, hold: 0, out: 40, ...WIDE, h: 0.95 }], [236, { lean: 24, yaw: 0, n: [80, 84], f: [60, 80], w: 90, ...WIDE, h: 0.76 }, { ease: "in" }], [256, { lean: 18, yaw: -40, n: [76, 100], f: [50, 90], w: 100, ...WIDE, h: 0.8 }], [298, GUARD]],
+    tint: t => ["#dff4ff", during(t, 40, 66) ? 0.8 * (1 - rising(t, 46, 66)) : during(t, 176, 216) ? 0.35 * (0.6 + 0.4 * Math.sin(t * 2.1)) : 0],
+    events: [[2, fx => fx.call()], [22, fx => { fx.sound("thunder", 0.5); fx.flash(500, 12); }], [46, fx => { fx.sound("thunder", 1.2); fx.strike(); fx.shake(26); fx.flash(900, 32); fx.floor(360); fx.rocks(24); fx.dust(24, 12); fx.sparks(30, 20); }],
+      ...[60, 72, 84, 96].map(t => [t, fx => { fx.embers(5, 60, 2); fx.sound("zap", 0.25); }]), [128, fx => { fx.sound("crunch", 0.8); fx.sound("land", 1); fx.dust(8, 5); fx.shake(5); }], [166, fx => fx.call()], [178, fx => { fx.sound("thunder", 1); fx.shake(18); fx.flash(760, 28); fx.sparks(26, 200); }], [196, fx => { fx.sound("zap", 0.7); fx.flash(520, 16); fx.shake(8); }],
+      [234, fx => { fx.strike(); fx.sound("whoosh", 3); fx.shake(16); fx.ring(170, -90); fx.floor(320); fx.flash(560, 22); fx.dust(12, 8); }]],
+    draw(t, a) {
+      if (during(t, 30, 58)) for (let i = 0; i < 3; i++) a.bolt(a.x + (i - 1) * 40, -700, a.x + 20, 0, 4 - i);
+      if (during(t, 60, 110) && t % 9 < 3) a.bolt(a.x + 70 * a.face, -6, a.x + (70 + 130 * (t % 2 ? 1 : -0.7)) * a.face, 0, 1.6);
+      if (during(t, 174, 192) || during(t, 194, 204) || during(t, 208, 212)) { const [x, y] = a.tip(70); for (let i = 0; i < 2; i++) a.bolt(a.x + (i ? 160 : -120), -700, x, y, 3); a.glow(x, y, 180, 1); } else if (during(t, 150, 236)) { const [x, y] = a.tip(62); a.glow(x, y, 70, 0.6); }
+    },
+  },
+  { // Bastion: walks up behind the shield while something pounds on it, plants it, sends it round the yard and catches it
+    call: 246, card: 92, camera: [[0, -230, -14, 1.75], [108, -10, -18, 2], [150, 20, -20, 1.75], [196, 110, -20, 1.4], [236, 10, -24, 1.8], [300, 60, -14, 1.6]],
+    keys: [[0, { ...STAND, lean: 20, head: 2, yaw: 24, n: [-14, 70], f: [64, 108], w: 222, h: 0.9 }, { x: -360 }], [104, { ...STAND, lean: 20, head: 2, yaw: 24, n: [-14, 70], f: [64, 108], w: 222, h: 0.9 }, { x: -20, walk: true, ease: "line" }],
+      [116, { lean: 8, yaw: 40, n: [90, 150], f: [50, 90], ...WIDE }, { x: -8 }], [123, { lean: 22, yaw: 20, n: [66, 70], f: [58, 98], ...WIDE, h: 0.78 }, { x: 0, ease: "in" }], [136, { lean: 6, yaw: 40, n: [90, 150], f: [50, 90], ...WIDE }], [143, { lean: 22, yaw: 20, n: [66, 70], f: [58, 98], ...WIDE, h: 0.78 }, { ease: "in" }],
+      [162, TECH.discus.wind], [170, TECH.discus.hit, { x: 14, ease: "in" }], [178, TECH.discus.past, { x: 16, ease: "out" }], [206, { ...STAND, yaw: 34, head: -4, n: [6, 20], f: [70, 84], w: 14, ...WIDE, h: 0.94 }, { x: 6 }], [221, { ...STAND, yaw: 40, n: [0, 20], f: [86, 92], w: 14, ...WIDE, h: 0.92 }], [227, { lean: -12, yaw: 30, n: [-10, 20], f: [54, 128], w: 10, N: -0.5, F: [0.34, 0.06], h: 0.88 }, { x: -6, ease: "out" }],
+      [246, { lean: 14, yaw: 30, n: [130, 176], f: [58, 100], ...WIDE }, { x: 0 }], [262, { lean: 14, yaw: 30, n: [126, 172], f: [58, 100], ...WIDE }], [298, GUARD]],
+    away: [170, 226],
+    events: [...[13, 26, 39, 52, 65, 78, 91, 104].map(t => [t, fx => { fx.sound("land", 0.9); fx.dust(3); }]), ...[34, 71].map(t => [t, fx => { fx.sound("blunt", 0.7); fx.sparks(14, 100); fx.shake(6); fx.ring(60, -100); fx.flash(240, 10); }]),
+      ...[123, 143].map(t => [t, fx => { fx.sound("blunt", 0.9); fx.sound("wood", 0.7); fx.sparks(16, 100); fx.ring(90, -100); fx.shake(8); fx.flash(300, 12); }]), [150, fx => fx.call()], [169, fx => { fx.strike(); fx.sound("whoosh", 2); }], [198, fx => { fx.sound("blunt", 0.5); }], [226, fx => { fx.sound("blunt", 1); fx.sound("thump", 0.8); fx.sparks(22, 104); fx.shake(12); fx.flash(420, 18); fx.dust(12, 7); }], [248, fx => { fx.sound("zap", 0.5); fx.flash(460, 18); fx.sparks(14, 210); }]],
+    draw(t, a) {
+      if (during(t, 170, 227)) { const u = (t - 170) / 56, far = Math.sin(u * Math.PI); a.shield(a.x + (50 + 430 * far) * a.face, -112 - 90 * Math.sin(u * TAU) * (u < 0.5 ? 0.7 : 0.9), t * 0.6 * a.face); }
+      if (during(t, 244, 264)) { const [x, y] = a.tip(58); a.glow(x, y, 110, 0.9); for (let i = 0; i < 2; i++) a.bolt(x + 70 * Math.sin(t * 3 + i * 2), y - 60 * Math.cos(t * 2 + i), x, y, 1.8); }
+    },
+  },
 ];
 
 const entranceCache = [];
@@ -127,7 +156,7 @@ function entranceAt(char, t, guard, d) {
   let i = keys.findIndex(k => k.at > t); if (i < 0) i = keys.length - 1; i = Math.max(1, i);
   const a = keys[i - 1], b = keys[i], u = unit((t - a.at) / (b.at - a.at)), q = b.ease === "in" ? u * u : b.ease === "out" ? 1 - (1 - u) ** 2 : b.ease === "line" ? u : smooth(u), mid = (p, r) => p + (r - p) * q;
   const pose = a.pose.map((v, k) => mid(v, b.pose[k]));
-  return { pose, hold: mid(a.pose.hold, b.pose.hold), spin: mid(a.pose.spin, b.pose.spin), x: b.walk ? a.x + (b.x - a.x) * u : mid(a.x, b.x), y: mid(a.y, b.y), walk: b.walk && u < 1, hidden: (e.hide || []).some(([p, r]) => during(t, p, r)), tint: e.tint ? e.tint(t) : ["#000", 0], shake: e.jitter ? e.jitter(t) : 0 };
+  return { pose, hold: mid(a.pose.hold, b.pose.hold), spin: mid(a.pose.spin, b.pose.spin), x: b.walk ? a.x + (b.x - a.x) * u : mid(a.x, b.x), y: mid(a.y, b.y), walk: b.walk && u < 1, hidden: (e.hide || []).some(([p, r]) => during(t, p, r)), away: !!e.away && during(t, ...e.away), tint: e.tint ? e.tint(t) : ["#000", 0], shake: e.jitter ? e.jitter(t) : 0 };
 }
 function entranceCamera(char, t) {
   const list = ENTRANCES[char].camera; let i = list.findIndex(k => k[0] > t); if (i < 0) i = list.length - 1; i = Math.max(1, i);

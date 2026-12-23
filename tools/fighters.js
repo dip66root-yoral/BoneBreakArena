@@ -509,6 +509,86 @@ export const DESIGNS = [
       { at: "chest", x: -7, y: 18, z: -10, n: 11, step: 7, wide: 5, color: mat("#c9641c", "cloth", 0.6), float: 0.8 },
     ],
   },
+  { // Thunder God: bare arms, a wolf's pelt and a braided copper beard
+    torso: 57, neck: 14, arm: 31, fore: 30, thigh: 44, shin: 43, sw: 23.5, hw: 10, m: 1.4, second: "#6fd0ff",
+    skin: mat("#a9775a", "skin", 0.48), glow: "#8fdcff", weapon: "stormaxe",
+    face: { iris: "#7fd8ff", brows: mat("#6b2f16", "fur", 0.95), jaw: 1.15, nose: 1.25, ink: "#7fd6ff", inkGlow: 0.7, paint: "if(p.x>2.) ink=max(line(p.z-3.4-(p.y)*.12,.3)*step(-4.,p.y)*step(p.y,-.8),line(p.z-3.4-(p.y)*.12,.3)*step(4.6,p.y)*step(p.y,8.4));" },
+    paint(x, y, z, m, o, r) { // knotwork and lightning cut into both arms
+      if (m !== this.skin) return m;
+      const lit = mat("#7fd6ff", "glow", 0.4, 0, 0.8), az = Math.abs(z), t = measure(o, r).arm(x, y, z);
+      if (az < o.sw - 1 || t < 0.3 || t > 1.1) return m;
+      const s = (t * 5) % 1, bolt = Math.abs(x - (s < 0.5 ? s * 9 - 2 : (1 - s) * 9 - 2)); // a zigzag down the outside
+      return bolt < 0.62 || Math.abs(t - 0.36) < 0.022 || Math.abs(t - 0.98) < 0.022 ? lit : m;
+    },
+    body(c, o, r) {
+      const hide = mat("#3a2a20", "leather", 0.75), blue = mat("#1d2a44", "cloth", 0.8), pelt = mat("#5d5650", "fur", 0.95), ring = mat("#8b7a58", "metal", 0.4, 0.8);
+      const { leg } = measure(o, r);
+      kit.pants(c, o, r, blue, 3.4, 1.3); kit.boots(c, o, r, hide, dark, 1.34);
+      c.garment(pelt, (x, y, z) => 6.4 + noise3(x * 0.7, y * 0.25, z * 0.7) * 2, (x, y, z) => Math.abs(leg(x, y, z) - 1.3) * o.shin - 4.6);
+      c.garment(ring, 2.4, (x, y, z) => Math.min(Math.abs(leg(x, y, z) - 1.52), Math.abs(leg(x, y, z) - 1.72)) * o.shin - 1.2); // fur at the boot tops
+      kit.vest(c, o, r, hide, 1.6, { low: 3, high: 0.9, open: 0.5, arm: 3 });
+      c.garment(ring, 2.3, (x, y, z) => Math.max(Math.abs(z) - 13, Math.min(...[16, 24, 32].map(q => Math.abs(y - q - Math.abs(z) * 0.18))) - 1, 2 - x)); // bronze ribs across the leather
+      kit.belt(c, o, hide, ring, 7, 5); kit.belt(c, o, ring, null, 12.4, 0.9); kit.belt(c, o, ring, null, 1.6, 0.9);
+      kit.bracers(c, o, r, hide, ring, 1.24, 1.94);
+      c.garment(ring, 1.8, (x, y, z) => Math.abs(z) < o.sw ? 9 : Math.abs(measure(o, r).arm(x, y, z) - 0.24) * o.arm - 1.6);
+      const f = c.layer(pelt, 4), T = o.torso, shag = g => (x, y, z) => g(x, y, z) - noise3(x * 0.55, y * 0.18, z * 0.55) * 2.6; // the wolf over his shoulders
+      f.add(B.chest, shag(egg([-3, T * 0.97, 15], [12.5, 9.5, 15.5], [0, 0.4, 1])));
+      f.add(B.chest, shag(egg([-10, T * 0.76, 0], [8, 19, 18])), { both: false });
+      f.add(B.chest, shag(cone([6, T * 0.98, 14], [14.5, T * 0.66, 9], 6, 3.4)));
+    },
+    head(c) {
+      const hair = mat("#8a3f1c", "fur", 0.9), hb = mat("#9a4a22", "fur", 0.95);
+      face(c, this.skin, this.face);
+      scalp(c, hair, { grow: 1.8, line: 5.2 });
+      const b = c.layer(hb, 2.4), wild = g => (x, y, z) => g(x, y, z) - noise3(x * 0.8, y * 0.22, z * 0.9) * 1.3;
+      b.add(B.head, wild(egg([5.4, -11.4, 0], [5, 5.8, 5.6])), { both: false }).add(B.head, wild(cone([1.2, -4, 6.6], [4.6, -10, 4.4], 1.5, 2.6)));
+      b.add(B.head, cone([10, -4.7, 0.5], [7.6, -8.4, 4.8], 1.25, 0.8), { melt: 1 }); // moustache
+      b.add(B.head, wild(cone([7, -14, 0], [7.4, -22, 0], 3.6, 1.7)), { both: false });
+      c.layer(gold).add(B.head, hoop([7.4, -20.4, 0], 2.3, 2.3, 1.2, 0.5), { both: false });
+      const iron2 = mat("#8d9aa8", "metal", 0.35, 0.85);
+      c.layer(iron2, 0.6).add(B.head, (x, y, z) => Math.max(Math.abs(egg([-1.5, 3.6, 0], [12.3, 11.4, 10.2])(x, y, z)) - 0.55, Math.abs(y - 7 + x * 0.08) - 1.3), { both: false }).add(B.head, cone([10.6, 5.6, 0], [10.2, 11.6, 0], 1.9, 0.9), { both: false });
+      c.layer(mat("#7fd6ff", "glow", 0.3, 0, 1.1)).add(B.head, egg([11.8, 8, 0], [0.9, 1.7, 1.2]), { both: false });
+    },
+    cloth: [
+      ...[6.4, -6.4].map(z => ({ at: "head", x: 1, y: -2, z, n: 7, step: 5, wide: 1.9, thick: 1.9, color: mat("#8a3f1c", "fur"), float: 0.1, taper: 0.4, trim: gold })), // braids in front of the ears
+      ...[0, 4.6, -4.6].map((z, i) => ({ at: "head", x: -9.5, y: 3 - i, z, n: 8, step: 5, wide: 4, thick: 2.4, color: mat("#8a3f1c", "fur"), float: 0.12, taper: 0.4 })),
+      { at: "pelvis", x: 12, y: 3, z: 0, n: 7, step: 7.4, wide: 9, color: mat("#1d2a44"), side: 1, trim: gold },
+      { at: "pelvis", x: -11, y: 4, z: 0, n: 8, step: 7.4, wide: 15, color: mat("#5d5650", "fur"), side: -1 },
+    ],
+  },
+  { // Shield Captain: a gate guard's plate in olive and brass, and a helm that has turned a few blades
+    torso: 55, neck: 16, arm: 29, fore: 28, thigh: 44, shin: 43, sw: 21.5, hw: 9.2, m: 1.2, second: "#ffd35a",
+    skin: mat("#a87d62", "skin", 0.5), glow: "#ffd76a", weapon: "thunderhammer",
+    face: { iris: "#6b7f52", brows: mat("#4a3a2a", "fur", 0.95), jaw: 1.2, nose: 1.05, stubble: 0.8, ink: "#6b3a30", paint: "if(p.x>3.) ink=line(p.z-2.6-(p.y+1.)*.3,.24)*step(-5.,p.y)*step(p.y,-1.)*.8;" },
+    body(c, o, r) {
+      const olive = mat("#434a33", "cloth", 0.8), plate = mat("#565f4a", "metal", 0.5, 0.65), brass = mat("#b08a42", "metal", 0.36, 0.85), strap = mat("#3b2a1d", "leather", 0.65);
+      const { leg, arm } = measure(o, r), T = o.torso;
+      kit.pants(c, o, r, olive, 2.4, 1.14); kit.boots(c, o, r, strap, dark, 1.22);
+      c.garment(plate, (x, y, z) => 3.6 + Math.max(0, x) * 0.12, (x, y, z) => Math.max(Math.abs((leg(x, y, z) - 1.46) * o.shin) - 14, -x - 2)); c.garment(brass, 5.4, (x, y, z) => Math.max(Math.min(Math.abs(leg(x, y, z) - 1.14), Math.abs(leg(x, y, z) - 1.77)) * o.shin - 1.2, -x - 2)); c.garment(plate, 6.6, (x, y, z) => Math.max(Math.abs(leg(x, y, z) - 1.0) * 43 - 5, 2 - x)); // greaves
+      c.garment(olive, 1.3, (x, y, z) => Math.max(-0.2 - arm(x, y, z), arm(x, y, z) - 1.2) * 28); // quilted sleeves
+      kit.vest(c, o, r, olive, 1.4, { low: 2, arm: 0 });
+      c.garment(plate, (x, y, z) => 3.1 + Math.max(0, 1.4 - Math.abs(z) * 0.22) * (x > 0 ? 1 : 0), (x, y, z) => Math.max(T * 0.42 - y - Math.max(0, 5 - Math.abs(z)) * 0.7, y - T * 0.93, Math.abs(z) - o.sw + 4.5)); // breastplate with a keel
+      c.garment(brass, 3.7, (x, y, z) => Math.max(Math.abs(y - T * 0.43 + Math.max(0, 5 - Math.abs(z)) * 0.7) - 1.1, Math.abs(z) - o.sw + 5));
+      for (const q of [13, 18.5]) c.garment(plate, 2.6 - (q > 14 ? 0.3 : 0), (x, y, z) => Math.abs(y - q) - 2.1); // belly lames
+      c.garment(strap, 4.3, (x, y, z) => Math.abs(y - T * 0.62 - z * 0.75) - 1.9 + (y > T * 0.94 || y < 12 ? 9 : 0)); // the strap the shield hangs from
+      kit.belt(c, o, strap, brass, 6, 3.4); kit.pauldron(c, o, plate, brass, 1.12, 3); kit.bracers(c, o, r, plate, brass, 1.16, 1.94);
+      c.layer(plate, 2).add(B.neck, (x, y, z) => Math.max(egg([-0.5, T, 0], [9.4, 5.5, 10.4])(x, y, z), -egg([1, T + 4, 0], [7.4, 7, 7.6])(x, y, z)), { both: false });
+    },
+    head(c) {
+      const plate = mat("#565f4a", "metal", 0.45, 0.7), brass = mat("#b08a42", "metal", 0.34, 0.85);
+      face(c, this.skin, this.face); scalp(c, mat("#3a2c20", "fur", 0.95), { grow: 0.7 });
+      const shell = (x, y, z) => egg([-1.6, 3.8, 0], [12, 11, 9.8])(x, y, z), inside = (x, y, z) => -egg([-1.6, 3.4, 0], [10.9, 10, 8.7])(x, y, z), brow = (x, y) => 5.2 - y - Math.min(0, x) * 0.2;
+      c.layer(plate, 0.5).add(B.head, (x, y, z) => Math.max(shell(x, y, z), inside(x, y, z), x > 0 ? brow(x, y) : -7 - y), { both: false })
+        .add(B.head, (x, y, z) => Math.max(egg([1.6, -3.2, 7.4], [4.4, 7.4, 1.3])(x, y, z), 0.6 - x * 0.2 - 2), { melt: 1 }); // cheek plates
+      const trim = c.layer(brass, 0.4);
+      trim.add(B.head, (x, y, z) => Math.max(egg([-1.6, 3.8, 0], [12.8, 11.8, 10.6])(x, y, z), inside(x, y, z), Math.abs(y - 5.8 + x * 0.02) - 0.95, -x), { both: false });
+      trim.add(B.head, (x, y, z) => Math.max(egg([-1.6, 3.8, 0], [13.8, 13.2, 10])(x, y, z), inside(x, y, z), Math.abs(z) - 1.1, 5 - y), { both: false }); // low ridge from brow to neck
+    },
+    cloth: [
+      { at: "pelvis", x: 11, y: 3, z: 0, n: 7, step: 7.2, wide: 8, color: mat("#6e2f1c"), side: 1, trim: gold }, { at: "pelvis", x: -10.5, y: 3, z: 0, n: 8, step: 7.2, wide: 13, color: mat("#434a33"), side: -1 },
+      { at: "neck", x: -5, y: -4, z: -4, n: 9, step: 6.4, wide: 5.4, color: mat("#6e2f1c"), float: 0.7 }, // a rust-red scarf
+    ],
+  },
 ];
 function smooth(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0); return Math.min(a, b) - h * h / (4 * k); }
 
@@ -637,12 +717,14 @@ export function solve(pose, o, out) {
  * The weapons. Each is built standing up: the fist closes around it at 0, it points along +y, and +x is the side that cuts.
  * WEAPONS says how the game may handle them:
  *   long   from the fist to the tip            hold   a heavy one: where along the shaft the other hand may take hold
+ *   off    what is strapped to the other arm: a shield
  *   pair   one in each hand                    carry  no angle of its own in a pose: it follows the forearm, as a carried weight does
  */
 export const WEAPONS = {
   katana: { long: 92 }, ice: { long: 82 }, cane: { long: 88 },
   scythe: { long: 88, carry: true, hold: [-34, 32] }, maul: { long: 80, carry: true, hold: [-24, 34] }, axe: { long: 82, carry: true, hold: [-26, 30] }, glaive: { long: 96, carry: true, hold: [-36, 34], butt: 54 },
   crescents: { long: 58, carry: true, pair: true }, beaters: { long: 52, carry: true, pair: true }, marotte: { long: 68, carry: true },
+  stormaxe: { long: 92, carry: true, hold: [-34, 32] }, thunderhammer: { long: 68, carry: true, off: "towershield" },
 };
 export function weaponMesh(kind, material) {
   const g = new THREE.Group(), put = (geo, m, y = 0, r, x = 0, z = 0) => { const k = new THREE.Mesh(dress(geo, m), material); k.position.set(x, y, z); if (r) k.rotation.set(...r); k.castShadow = true; g.add(k); return k; };
@@ -691,6 +773,31 @@ export function weaponMesh(kind, material) {
     put(new THREE.SphereGeometry(9, 18, 14), mat("#efe6d2", "bone", 0.4), 57); for (const z of [-3.2, 3.2]) put(new THREE.SphereGeometry(1.9, 10, 8), mat("#ff4a26", "glow", 0.4, 0, 1.2), 59, null, 7.6, z);
     put(new THREE.TorusGeometry(4.2, 0.8, 6, 14, Math.PI), mat("#1b1718", "leather"), 56, [Math.PI, Math.PI / 2, 0], 7.6);
     for (const [pts, m] of [[[[0, 62, 0], [14, 72, 0], [20, 62, 0]], red], [[[0, 62, 3], [-6, 74, 12], [-8, 64, 19]], green], [[[0, 62, -3], [-6, 74, -12], [-8, 64, -19]], green]]) { put(horn(pts, 5.2, m, 16), m); put(new THREE.SphereGeometry(2.6, 10, 8), gold, pts[2][1] - 2, null, pts[2][0], pts[2][2]); }
+  } else if (kind === "stormaxe") { // Torvald: one great bearded blade of blue steel, split by a vein of lightning
+    const steelB = mat("#7288a6", "metal", 0.3, 0.7), edge = mat("#dbe8f4", "metal", 0.18, 0.75), volt = mat("#8fe0ff", "glow", 0.35, 0, 1.5), ash = mat("#4b3524", "leather", 0.55);
+    rod(2, 2.2, -38, 84, ash); for (const y of [-36, -12, 12, 36]) ring(2.7, y, gold, 1); rod(2.6, 2.6, -11, 11, dark); put(new THREE.OctahedronGeometry(4), volt, -41);
+    sheet(s => { s.moveTo(1, 74); s.lineTo(14, 78); s.quadraticCurveTo(24, 86, 33, 96); s.quadraticCurveTo(48, 66, 34, 26); s.quadraticCurveTo(28, 40, 20, 46); s.quadraticCurveTo(12, 51, 1, 52); }, steelB, { depth: 2.2, bevel: 1.5 });
+    sheet(s => { s.moveTo(34, 94); s.quadraticCurveTo(49.5, 66, 35, 28); s.quadraticCurveTo(41, 62, 34, 94); }, edge, { depth: 4.2, bevel: 0.5 });
+    sheet(s => { for (const [n, [x, y]] of [[5, 64], [14, 69], [17, 61.5], [27, 69], [28.5, 60], [38, 66], [30, 54], [26.5, 62.5], [18, 55], [14, 63], [5, 59.5]].entries()) n ? s.lineTo(x, y) : s.moveTo(x, y); }, volt, { depth: 5.4, bevel: 0.15 }); // the vein
+    for (const z of [-1, 1]) put(horn([[-2, 66, 0], [-13, 70, z * 5], [-20, 80, z * 7]], 3, steelB, 14), steelB); // two spikes at the back, like a stag beetle's jaws
+    put(new THREE.CylinderGeometry(4.8, 4.8, 28, 8), gold, 63); put(new THREE.ConeGeometry(3.4, 13, 8), steelB, 90);
+  } else if (kind === "thunderhammer") { // Bastion: a siege hammer with a storm shut inside its cage
+    const brass = mat("#b08a42", "metal", 0.34, 0.85), storm = mat("#ffd76a", "glow", 0.35, 0, 1.7), dull = mat("#4b5148", "metal", 0.5, 0.75);
+    rod(1.8, 2, -18, 54, wood); rod(2.5, 2.5, -13, 8, dark); for (const y of [-15, 10, 34]) ring(2.7, y, brass, 1); put(new THREE.SphereGeometry(3.4, 12, 10), brass, -20);
+    const turn = [0, 0, Math.PI / 2]; put(new THREE.CylinderGeometry(6.4, 6.4, 16, 8), storm, 58, turn);
+    for (const s of [-1, 1]) { put(new THREE.CylinderGeometry(s > 0 ? 11.5 : 9.6, s > 0 ? 9.6 : 11.5, 10, 8), dull, 58, turn, s * 13); put(new THREE.TorusGeometry(10.4, 1.2, 6, 8), brass, 58, [0, Math.PI / 2, 0], s * 8.4); put(new THREE.TorusGeometry(11.3, 1.1, 6, 8), brass, 58, [0, Math.PI / 2, 0], s * 17.6); put(new THREE.ConeGeometry(7, 5, 4), dull, 58, [0, 0, -s * Math.PI / 2], s * 20); }
+    for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; put(new THREE.BoxGeometry(17, 2.2, 2.2), brass, 58 + Math.cos(a) * 8.6, null, 0, Math.sin(a) * 8.6); }
+    put(new THREE.CylinderGeometry(4, 3, 6, 8), brass, 47); put(new THREE.ConeGeometry(2.8, 9, 6), brass, 73);
+  } else if (kind === "towershield") { // Bastion's other arm. Its face looks along +x: a long six-sided shield with a gate tower on it
+    const field = mat("#46503a", "metal", 0.5, 0.6), brass = mat("#b08a42", "metal", 0.34, 0.85), rust = mat("#6e2f1c", "metal", 0.6, 0.5);
+    const face = (draw, m, x, depth, bevel = 0.6) => { const s = new THREE.Shape(); draw(s); const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1 }); const q = geo.attributes.position; for (let i = 0; i < q.count; i++) q.setZ(i, q.getZ(i) - (q.getX(i) / 25) ** 2 * 4.5); geo.computeVertexNormals(); geo.rotateY(Math.PI / 2); return put(geo, m, 0, null, x); };
+    const six = (s, w, h, t) => { s.moveTo(0, h); s.lineTo(w * 0.5, h * 0.97); s.lineTo(w, t); s.lineTo(w * 0.86, -h * 0.3); s.lineTo(w * 0.4, -h * 0.78); s.lineTo(0, -h); s.lineTo(-w * 0.4, -h * 0.78); s.lineTo(-w * 0.86, -h * 0.3); s.lineTo(-w, t); s.lineTo(-w * 0.5, h * 0.97); s.closePath(); };
+    face(s => six(s, 25, 36, 20), brass, -2, 1.6, 1.1); face(s => six(s, 21.6, 32, 17.5), field, 0.4, 1.2);
+    face(s => { s.moveTo(0, -27); s.lineTo(8, -17); s.lineTo(0, -21); s.lineTo(-8, -17); s.closePath(); }, brass, 1.6, 1);
+    face(s => { s.moveTo(-8, -12); s.lineTo(8, -12); s.lineTo(6.6, 8); s.lineTo(9, 11); s.lineTo(9, 20); s.lineTo(5, 20); s.lineTo(5, 16); s.lineTo(2, 16); s.lineTo(2, 20); s.lineTo(-2, 20); s.lineTo(-2, 16); s.lineTo(-5, 16); s.lineTo(-5, 20); s.lineTo(-9, 20); s.lineTo(-9, 11); s.lineTo(-6.6, 8); s.closePath(); }, brass, 1.6, 1.4); // the tower
+    face(s => { s.moveTo(-3, -11); s.lineTo(3, -11); s.lineTo(3, -3); s.quadraticCurveTo(0, 2, -3, -3); s.closePath(); }, mat("#ffd76a", "glow", 0.4, 0, 1), 2.8, 1); // light in its gate
+    for (const [y, z] of [[29, 9], [29, -9], [15, 20], [15, -20], [-8, 18.6], [-8, -18.6], [-23, 9.4], [-23, -9.4]]) put(new THREE.SphereGeometry(1.7, 8, 6), brass, y, null, 1.8 - (z / 25) ** 2 * 4.5, z);
+    put(new THREE.BoxGeometry(3, 5, 16), rust, 0, null, -5);
   } else {
     const ice = kind === "ice", s = new THREE.Shape(), L = ice ? 74 : 84, w = ice ? 5 : 1.7;
     s.moveTo(-w * 0.8, 0);

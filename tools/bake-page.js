@@ -58,7 +58,10 @@ export async function fighter(i) {
     const o = new THREE.Object3D(); o.position.set(p.at.x || 0, p.at.y || 0, p.at.z || 0); o.rotation.set(p.at.rx || 0, p.at.ry || 0, p.at.rz || 0); o.scale.setScalar(p.at.s || 1); o.updateMatrix();
     put(p.g, p.bone, rest[p.bone].clone().multiply(o.matrix));
   }
-  if (d.weapon) { const g = weaponMesh(d.weapon, new THREE.MeshBasicMaterial()); g.updateMatrixWorld(true); for (const bone of WEAPONS[d.weapon].pair ? [17, 18] : [17]) g.traverse(o => o.isMesh && put(o.geometry, bone, o.matrixWorld)); }
+  if (d.weapon) {
+    const held = WEAPONS[d.weapon], arm = (kind, bone) => { const g = weaponMesh(kind, new THREE.MeshBasicMaterial()); g.updateMatrixWorld(true); g.traverse(o => o.isMesh && put(o.geometry, bone, o.matrixWorld)); };
+    arm(d.weapon, 17); if (held.pair) arm(d.weapon, 18); if (held.off) arm(held.off, 18);
+  }
 
   // A simpler set of triangles over the same points, for computers that draw without a graphics chip
   const flatten = (k, size) => Float32Array.from(V.flatMap(q => (k === "x" ? [...q.n, ...q.c.map(Math.sqrt), q.s[3] / 4] : q.p).slice(0, size)));

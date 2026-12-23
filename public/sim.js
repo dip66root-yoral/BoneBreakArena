@@ -54,6 +54,7 @@
   const FIRE = {
     jinzo: { speed: 14 }, morwen: { speed: 13, dmg: 1.1, cool: 125 }, magnarr: { speed: 10.5, size: 38, dmg: 1.12, cool: 180 }, nyx: { speed: 17, size: 21, dmg: 0.9 }, skade: { speed: 13 },
     motley: { speed: 13.5 }, adisa: { speed: 15 }, brakka: { speed: 11.5, size: 34, dmg: 1.05, cool: 160 }, corvin: { speed: 12.5 }, suri: { speed: 15, size: 32, dmg: 1.08, cool: 115 },
+    torvald: { speed: 16, size: 28, dmg: 1.04, cool: 150 }, bastion: { speed: 13, size: 25 },
   };
   // reach = how far each hitbox extends from the fighter's middle.
   const CHARS = [
@@ -126,6 +127,20 @@
       arm: "Burning staff", special: "Rising Pyre", specialInfo: "Spinning column of fire that beats jumps",
       reach: { l1: 122, l2: 126, low: 122, heavy: 146, launch: 112, airL: 112, airH: 126 },
       sp: { startup: 6, active: 16, recover: 26, dmg: 165, stun: 34, block: 19, kb: 6, lift: 14, stop: 13, x1: 84, x0: -40, y0: 10, y1: 190, rise: 11 },
+    },
+    {
+      id: "torvald", name: "Torvald", title: "Thunder God", style: "fist", hw: 34, h: 184, hp: 1040,
+      speed: 4.5, jump: 16.5, power: 1.14, tempo: 1.12, stats: { speed: 2, power: 5, range: 4 },
+      arm: "Storm axe", special: "Wrath of the Sky", specialInfo: "Lightning marches across the arena",
+      reach: { l1: 126, l2: 130, low: 124, heavy: 158, launch: 118, airL: 114, airH: 130 },
+      sp: { startup: 20, active: 2, recover: 25, dmg: 148, stun: 36, block: 21, kb: 6, lift: 13, stop: 14, x1: 0, y0: 0, y1: 0, shot: "storm" },
+    },
+    {
+      id: "bastion", name: "Bastion", title: "Shield Captain", style: "fist", hw: 30, h: 178, hp: 980,
+      speed: 4.7, jump: 16.5, power: 0.98, tempo: 1.05, stats: { speed: 3, power: 3, range: 4 },
+      arm: "Shield and thunder hammer", special: "Homeward Shield", specialInfo: "Flies out, breaks any fire, and comes back",
+      reach: { l1: 112, l2: 122, low: 116, heavy: 146, launch: 112, airL: 110, airH: 124 },
+      sp: { startup: 14, active: 1, recover: 22, dmg: 132, stun: 33, block: 20, kb: 7, lift: 10, stop: 13, x1: 0, y0: 0, y1: 0, shot: "shield" },
     },
   ];
   // Work out each fighter's final move list from the base moves and their stats.
@@ -210,7 +225,7 @@
   function shotBox(p) {
     if (p.kind === "wave") return box(p.x - 45, p.x + 45, -78, 0);
     if (p.kind === "blast") return p.t < 7 ? box(p.x - 72, p.x + 72, -130, 0) : null;
-    if (p.kind === "bolt") return p.t >= BOLT_DELAY && p.t < BOLT_DELAY + 5 ? box(p.x - 38, p.x + 38, -420, 0) : null;
+    if (p.kind === "bolt" || p.kind === "storm") return p.t >= BOLT_DELAY && p.t < BOLT_DELAY + 5 ? box(p.x - 38, p.x + 38, -420, 0) : null;
     if (p.kind === "cloud") return p.t > 8 ? box(p.x - 62, p.x + 62, -105, 0) : null;
     const r = p.kind === "bomb" ? 16 : p.kind === "flame" ? CHARS[p.char].fire.size : 30;
     return box(p.x - r, p.x + r, p.y - r, p.y + r);
@@ -382,7 +397,7 @@
     let name;
     if (f.buf === IN.SPECIAL) {
       if (inAir(f)) return false;
-      if (f.meter < SPECIAL_COST) {
+      if (f.meter < SPECIAL_COST || s.shots.some(p => p.own === i && p.kind === "shield")) { // nothing to throw until the shield is back
         f.buf = f.bufT = 0;
         events.push({ k: "nometer", key: `nometer:${i}:${s.frame}`, i });
         return false;
@@ -439,14 +454,16 @@
 
     if (m.shot && !f.fired && f.t >= m.startup) {
       f.fired = true;
-      const add = (x, y, vx, life, dir, vy = 0) =>
-        s.shots.push({ id: s.nextId++, own: i, char: f.char, kind: m.shot, move: f.move, x, y, vx, vy, dir, life, t: 0, seq: f.seq });
+      const add = (x, y, vx, life, dir, vy = 0, t = 0) =>
+        s.shots.push({ id: s.nextId++, own: i, char: f.char, kind: m.shot, move: f.move, x, y, vx, vy, dir, life, t, seq: f.seq });
       const inside = x => Math.max(WALL, Math.min(WORLD_W - WALL, x)), dist = Math.abs(o.x - f.x);
       if (m.shot === "flame") add(f.x + f.face * 66, -104, f.face * CHARS[f.char].fire.speed, 130, f.face);
       else if (m.shot === "orb") add(f.x + f.face * 70, -100, f.face * 12, 100, f.face);
       else if (m.shot === "frost") add(f.x + f.face * 70, -95, f.face * 8.5, 80, f.face);
       else if (m.shot === "bomb") add(f.x + f.face * 40, -125, f.face * Math.max(3, Math.min(15, (dist - 40) / 32)), 90, f.face, -9); // aimed to land near them
       else if (m.shot === "bolt") add(inside(o.x + o.vx * 6), 0, 0, BOLT_DELAY + 12, f.face);
+      else if (m.shot === "storm") for (let n = 0; n < 4; n++) { const x = f.x + f.face * (130 + n * 125); if (n === 0 || x > WALL && x < WORLD_W - WALL) add(inside(x), 0, 0, BOLT_DELAY + 12, f.face, 0, BOLT_DELAY - 8 - n * 11); }
+      else if (m.shot === "shield") add(f.x + f.face * 60, -108, f.face * 20, 180, f.face);
       else if (m.shot === "cloud") add(inside(f.x + f.face * 150), 0, f.face * 0.8, 130, f.face);
       else { add(f.x + 48, 0, 12, 34, 1); add(f.x - 48, 0, -12, 34, -1); }
       events.push({ k: "fire", key: `fire:${i}:${f.seq}`, i, kind: m.shot, x: f.x, y: f.y });
@@ -503,18 +520,26 @@
     if (right.x > WORLD_W - WALL) { left.x -= right.x - (WORLD_W - WALL); right.x = WORLD_W - WALL; }
   }
 
-  const flies = p => p.kind === "flame" || p.kind === "orb" || p.kind === "frost" || p.kind === "bomb";
+  const flies = p => p.kind === "shield" || p.kind === "flame" || p.kind === "orb" || p.kind === "frost" || p.kind === "bomb";
 
   function updateShots(s, dt, events) {
     for (const p of s.shots) {
       p.x += p.vx * dt; p.t += dt;
       if (p.kind === "bomb") { p.vy += 0.62 * dt; p.y += p.vy * dt; if (p.y >= -12) explode(s, p, events); }
-      if (p.kind === "bolt" && p.t >= BOLT_DELAY && !p.lit) { p.lit = 1; events.push({ k: "burst", key: `burst:${p.own}:${p.seq}`, i: p.own, kind: "bolt", x: p.x, y: 0 }); }
+      if (p.kind === "shield") { // slows down, turns round and comes home to the arm that threw it, wherever that is now
+        const f = s.f[p.own], to = Math.sign(f.x - p.x) || 1;
+        if (!p.home) { p.vx -= p.dir * 0.42 * dt; if (p.vx * p.dir <= 0) p.home = 1; }
+        else {
+          p.dir = to; p.vx = Math.max(-22, Math.min(22, p.vx + to * 0.9 * dt)); p.y += (f.y - 108 - p.y) * 0.12 * dt;
+          if (Math.abs(f.x - p.x) < 36 || p.t > 170) { p.life = 0; events.push({ k: "caught", key: `caught:${p.own}:${p.seq}`, i: p.own, x: p.x }); }
+        }
+      }
+      if ((p.kind === "bolt" || p.kind === "storm") && p.t >= BOLT_DELAY && !p.lit) { p.lit = 1; events.push({ k: "burst", key: `burst:${p.own}:${p.seq}${p.kind === "storm" ? `:${p.x}` : ""}`, i: p.own, kind: "bolt", x: p.x, y: 0 }); }
     }
     for (const a of s.shots) for (const b of s.shots) {
       if (a.id < b.id && a.own !== b.own && flies(a) && flies(b) && overlap(shotBox(a), shotBox(b))) {
-        a.life = b.life = 0;
-        events.push({ k: "clash", key: `clash:${a.own}:${a.seq}`, x: (a.x + b.x) / 2, y: a.y });
+        for (const q of [a, b]) if (q.kind !== "shield") q.life = 0; else if (a.kind === b.kind && !q.home) { q.home = 1; q.vx = -q.dir * 8; } // fire breaks on a flying shield; two shields bounce off each other
+        events.push({ k: "clash", key: `clash:${a.own}:${a.seq}:${b.seq}`, x: (a.x + b.x) / 2, y: a.y });
       }
     }
     s.shots = s.shots.filter(p => p.t < p.life && p.x > -60 && p.x < WORLD_W + 60);
@@ -542,7 +567,7 @@
         if (p.kind === "bomb") { explode(s, p, events); continue; }
         hits.push({ i, m: CHARS[p.char].moves[p.move], dir: p.dir, seq: p.seq, a: sb, b: h, guard: canBlock(o), shot: true });
         // Both halves of a shockwave count as one attack.
-        for (const q of s.shots) if (q.own === i && q.seq === p.seq) { q.spent = 1; if (flies(q) || q.kind === "wave") q.life = 0; }
+        for (const q of s.shots) if (q.own === i && q.seq === p.seq) { q.spent = 1; if (q.kind === "shield") { q.home = 1; q.vx = -q.dir * 8; } else if (flies(q) || q.kind === "wave") q.life = 0; }
       }
     }
     for (const h of hits) applyHit(s, h, events);
@@ -656,7 +681,7 @@
   ];
 
   // How close each fighter wants to be before using their special.
-  const sensible = { jinzo: 330, morwen: 900, magnarr: 420, nyx: 900, skade: 560, motley: 520, adisa: 900, brakka: 360, corvin: 260, suri: 130 };
+  const sensible = { jinzo: 330, morwen: 900, magnarr: 420, nyx: 900, skade: 560, motley: 520, adisa: 900, brakka: 360, corvin: 260, suri: 130, torvald: 560, bastion: 480 };
 
   function createAI(level) {
     const L = AI_LEVELS[level] || AI_LEVELS[1];
