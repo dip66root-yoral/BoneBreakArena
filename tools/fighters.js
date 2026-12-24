@@ -629,13 +629,13 @@ export const DESIGNS = [
       { at: "pelvis", x: 10, y: 3, z: 0, n: 10, step: 7.2, wide: 7, color: mat("#14141b"), side: 1, taper: 0.8 }, { at: "pelvis", x: -9, y: 3, z: 0, n: 11, step: 7.2, wide: 14, color: mat("#101017"), side: -1, taper: 0.6 },
     ],
   },
-  { // Mage from Beyond: tall, thin and calm, from a sky with other stars in it. Pearl robes, sea-green skin, light the color of a nebula
-    torso: 56, neck: 21, arm: 30, fore: 31, thigh: 45, shin: 46, sw: 16.4, hw: 7.8, m: 0.84, second: "#ff5cc8",
-    skin: mat("#3f9d92", "skin", 0.42), glow: "#ff6fcf", weapon: "orrery",
+  { // Mage from Beyond: tall, thin and calm, from a sky with other stars in it. Deep green robes with pearl, bright green skin, and green light
+    torso: 56, neck: 21, arm: 30, fore: 31, thigh: 45, shin: 46, sw: 16.4, hw: 7.8, m: 0.84, second: "#3dff8c",
+    skin: mat("#43b24a", "skin", 0.42), glow: "#4dff92", weapon: "orrery",
     body(c, o, r) {
-      const pearl = mat("#d9d2c4"), plum = mat("#46203f"), shell = mat("#efe8da", "metal", 0.32, 0.35), light = mat("#ff6fcf", "glow", 0.35, 0, 1.4);
+      const pearl = mat("#2a6a45"), plum = mat("#10291b"), shell = mat("#efe8da", "metal", 0.32, 0.35), light = mat("#4dff92", "glow", 0.35, 0, 1.4);
       const { arm, leg } = measure(o, r), T = o.torso;
-      kit.pants(c, o, r, plum, 1.5, 1.86); kit.boots(c, o, r, mat("#2c1629", "leather", 0.5), gold, 1.5);
+      kit.pants(c, o, r, plum, 1.5, 1.86); kit.boots(c, o, r, mat("#0d1f15", "leather", 0.5), gold, 1.5);
       kit.vest(c, o, r, pearl, 2, { low: 2, arm: 1, high: 1.02 });
       c.garment(pearl, (x, y, z) => 1.8 + Math.max(0, arm(x, y, z) - 0.8) * 4.6, (x, y, z) => Math.max(-0.15 - arm(x, y, z), arm(x, y, z) - 1.5) * 27); // wide sleeves
       kit.bracers(c, o, r, gold, gold, 1.62, 1.9); kit.belt(c, o, plum, gold, 6, 4);
@@ -651,20 +651,20 @@ export const DESIGNS = [
       s.add(B.head, cone([2.6, 0, 0], [5.4, -9.6, 0], 7, 2.6), one).add(B.neck, cone([-2, -20, 0], [-1, -4, 0], 4.6, 4.4), one);
       s.add(B.head, cone([7, 6.6, 2], [3, 9, 8], 1.5, 0.9), { melt: 2 }).add(B.head, cone([4, -1.6, 5.4], [-1, 1.6, 8], 1.6, 1), { melt: 2 }); // brow and cheekbone
       s.cut(egg([9, 1.8, 4.4], [3.4, 3, 4], [0.3, 0.5, 1]), 1.2); s.cut((x, y, z) => Math.max(Math.abs(y + 6.4 + Math.abs(z) * 0.18) - 0.24, Math.abs(z) - 2.6, 4 - x), 0.3);
-      c.layer(mat("#ff5fc4", "glow", 0.2, 0, 0.85)).add(B.head, egg([6.6, 1.9, 4.2], [2.6, 2, 3.6], [0.3, 0.5, 1])); // two wide eyes full of light
+      c.layer(mat("#fff0b0", "glow", 0.2, 0, 0.85)).add(B.head, egg([6.6, 1.9, 4.2], [2.6, 2, 3.6], [0.3, 0.5, 1])); // two wide eyes full of light
       c.layer(gold, 0.6).add(B.head, cone([9, 7.6, 0], [2, 15, 0], 0.9, 0.7), one).add(B.head, hoop([-3, 10, 0], 12.4, 9.6, 0.7, 0.4), one);
-      c.layer(mat("#ff6fcf", "glow", 0.3, 0, 1.6)).add(B.head, egg([9.4, 9, 0], [1.4, 2.4, 1.6]), one); // and a stone between them
+      c.layer(mat("#4dff92", "glow", 0.3, 0, 1.6)).add(B.head, egg([9.4, 9, 0], [1.4, 2.4, 1.6]), one); // and a stone between them
     },
     props(add) { // crests that sweep back from the skull, and a ring of small worlds behind the shoulders
-      const crest = mat("#2c7c78", "skin", 0.4), hot = mat("#ff6fcf", "glow", 0.35, 0, 1.3);
+      const crest = mat("#1d7038", "skin", 0.4), hot = mat("#4dff92", "glow", 0.35, 0, 1.3);
       for (const [y, z, long, lift] of [[9, 7.4, 25, 5], [3, 8.4, 19, -3]]) for (const s of [-1, 1]) add("head", horn([[-3, y, z * s], [-13, y + lift * 0.4 + 2, (z + 5) * s], [-3 - long, y + lift * 2.4, (z + 3.4) * s]], 2.5, crest, 14));
       const ring = new THREE.TorusGeometry(20, 0.75, 8, 40); ring.rotateY(Math.PI / 2); ring.translate(-16, 6, 0); add("neck", dress(ring, gold));
-      for (const [a, r, m] of [[0.5, 2.6, hot], [1.5, 1.7, mat("#cfd6e6", "metal", 0.3, 0.5)], [2.5, 3.1, mat("#d08a3c", "metal", 0.4, 0.4)], [3.7, 1.9, hot], [5.7, 2.2, mat("#3f9d92", "metal", 0.4, 0.3)]]) { const g = new THREE.SphereGeometry(r, 12, 10); g.translate(-16, 6 + Math.sin(a) * 20, Math.cos(a) * 20); add("neck", dress(g, m)); }
+      for (const [a, r, m] of [[0.5, 2.6, hot], [1.5, 1.7, mat("#cfd6e6", "metal", 0.3, 0.5)], [2.5, 3.1, mat("#d08a3c", "metal", 0.4, 0.4)], [3.7, 1.9, hot], [5.7, 2.2, mat("#43b24a", "metal", 0.4, 0.3)]]) { const g = new THREE.SphereGeometry(r, 12, 10); g.translate(-16, 6 + Math.sin(a) * 20, Math.cos(a) * 20); add("neck", dress(g, m)); }
     },
     cloth: [
-      { at: "pelvis", x: 8.6, y: 4, z: 0, n: 12, step: 7.6, wide: 9, color: mat("#46203f"), side: 1, trim: gold },
-      { at: "pelvis", x: -8, y: 5, z: 0, n: 13, step: 7.6, wide: 17, color: mat("#d9d2c4"), side: -1, trim: gold },
-      { at: "pelvis", x: -1, y: 5, z: 10.6, n: 12, step: 7.4, wide: 8.4, color: mat("#cfc7b8"), side: 0, turn: 1 }, { at: "pelvis", x: -1, y: 5, z: -10.6, n: 12, step: 7.4, wide: 8.4, color: mat("#cfc7b8"), side: 0, turn: 1 },
+      { at: "pelvis", x: 8.6, y: 4, z: 0, n: 12, step: 7.6, wide: 9, color: mat("#10291b"), side: 1, trim: gold },
+      { at: "pelvis", x: -8, y: 5, z: 0, n: 13, step: 7.6, wide: 17, color: mat("#2a6a45"), side: -1, trim: gold },
+      { at: "pelvis", x: -1, y: 5, z: 10.6, n: 12, step: 7.4, wide: 8.4, color: mat("#235a3a"), side: 0, turn: 1 }, { at: "pelvis", x: -1, y: 5, z: -10.6, n: 12, step: 7.4, wide: 8.4, color: mat("#235a3a"), side: 0, turn: 1 },
     ],
   },
 ];
@@ -867,7 +867,7 @@ export function weaponMesh(kind, material) {
     for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; put(new THREE.BoxGeometry(17, 2.2, 2.2), steel, 58 + Math.cos(a) * 8.6, null, 0, Math.sin(a) * 8.6); }
     put(new THREE.CylinderGeometry(4, 3, 6, 8), steel, 47); put(new THREE.ConeGeometry(2.8, 9, 6), steel, 73);
   } else if (kind === "orrery") { // Star X: a staff with a captured star, and the rings of its little sky turning round it
-    const pale = mat("#e6dfd0", "metal", 0.3, 0.45), star = mat("#ff7ad4", "glow", 0.25, 0, 1.9), plum = mat("#46203f", "leather", 0.5);
+    const pale = mat("#e6dfd0", "metal", 0.3, 0.45), star = mat("#5cff9c", "glow", 0.25, 0, 1.7), plum = mat("#10291b", "leather", 0.5);
     rod(1.5, 1.7, -46, 64, pale); rod(2.2, 2.2, -10, 10, plum); for (const y of [-44, -22, 14, 34, 60]) ring(2.1, y, gold, 0.8); put(new THREE.OctahedronGeometry(3.6), star, -50);
     for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + 0.5, x = Math.cos(a), z = Math.sin(a); put(horn([[0, 60, 0], [x * 11, 68, z * 11], [x * 12, 82, z * 12], [x * 4, 95, z * 4]], 2, pale, 16), pale); } // three claws that never touch it
     put(new THREE.IcosahedronGeometry(6.6, 1), star, 79); put(new THREE.TorusGeometry(17, 0.8, 8, 40), gold, 79, [1.1, 0.3, 0]); put(new THREE.TorusGeometry(14.4, 0.6, 8, 36), gold, 79, [1.9, -0.5, 0]);

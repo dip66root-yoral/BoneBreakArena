@@ -171,6 +171,8 @@ export class Stage {
   // ----- Speed -----
   // How much of the world the picture shows: w x h, with `left` more than usual on each side and `top` more above.
   // The usual 1280x720 stays exactly where it is, so a fighter is never stretched or moved.
+  // Hard black and white, for the moment a finishing blow lands
+  stark(on) { if (this.isStark === !!on) return; this.isStark = !!on; this.renderer.domElement.style.filter = on ? "grayscale(1) contrast(2.6) brightness(1.9)" : ""; }
   frame(w, h, left, top) { this.high = h; this.camera.setViewOffset(W, H, -left, -top, w, h); }
   resize(w, h) {
     this.size = [w, h];

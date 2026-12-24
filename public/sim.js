@@ -18,11 +18,11 @@
   const SPECIAL_COST = 50, MAX_METER = 100, MAX_GUARD = 100;
   const BOLT_DELAY = 26; // warning time before lightning lands
   const RIFT_DELAY = 48, RIFT_PULL = 3.4, RIFT_REACH = 430; // how long a rift pulls before it falls in on itself, how hard, and from how far
-  const BEAM_LOCK = 26, BEAM_DELAY = 42, BEAM_CHASE = 4.4; // the seal follows the other fighter until it locks; the light comes down a moment later
+  const BEAM_LOCK = 32, BEAM_DELAY = 42, BEAM_CHASE = 6.4, BEAM_HALF = 64; // the seal follows the other fighter until it locks; the light comes down a moment later
   const INTRO_TICKS = 78, VERSUS_TICKS = 96, ENTRANCE_TICKS = 300, KO_SLOW_TICKS = 100, KO_TICKS = 200, SLOW_MO = 0.25;
   // The blow that would win the match leaves the loser swaying: the winner has FINISH_WAIT frames to press special, and
   // then the finishing move plays (FINISHER_TICKS). The two stand FINISH_MARK to each side of the middle for it.
-  const FINISH_WAIT = 240, FINISHER_TICKS = 300, FINISH_MARK = 75;
+  const FINISH_WAIT = 240, FINISHER_TICKS = 360, FINISH_MARK = 75;
   const DASH_TICKS = 20, TAP_TICKS = 14; // how long a dodge or dash lasts, and how quickly the second tap must follow
 
   // One input is a small number: each button is one bit.
@@ -59,7 +59,7 @@
   const FIRE = {
     jinzo: { speed: 14 }, morwen: { speed: 13, dmg: 1.1, cool: 125 }, magnarr: { speed: 10.5, size: 38, dmg: 1.12, cool: 180 }, nyx: { speed: 17, size: 21, dmg: 0.9 }, skade: { speed: 13 },
     motley: { speed: 13.5 }, adisa: { speed: 15 }, brakka: { speed: 11.5, size: 34, dmg: 1.05, cool: 160 }, corvin: { speed: 12.5 }, suri: { speed: 15, size: 32, dmg: 1.08, cool: 115 },
-    thor: { speed: 16, size: 28, dmg: 1.04, cool: 150 }, winter: { speed: 13, size: 25 }, void: { speed: 12, size: 29, dmg: 1.05, cool: 150 }, starx: { speed: 14.5, size: 27, cool: 130 },
+    thor: { speed: 16, size: 28, dmg: 1.04, cool: 150 }, winter: { speed: 13, size: 25 }, void: { speed: 12, size: 29, dmg: 1.05, cool: 150 }, starx: { speed: 15.5, size: 30, dmg: 1.08, cool: 125 },
   };
   // reach = how far each hitbox extends from the fighter's middle.
   const CHARS = [
@@ -92,7 +92,7 @@
       sp: { startup: 20, active: 5, recover: 19, dmg: 170, stun: 32, block: 19, kb: 9, lift: 9, stop: 12, x1: 100, y0: 30, y1: 140, blink: true },
     },
     {
-      id: "skade", name: "Skade", title: "Frost Huntress", style: "sword", hw: 26, h: 172, hp: 980,
+      id: "skade", name: "Skade", title: "Frost Huntress", style: "sword", hw: 26, h: 172, hp: 900,
       speed: 4.9, jump: 17, power: 1.05, tempo: 1.04, stats: { speed: 3, power: 3, range: 4 },
       arm: "Ice blade", special: "Winter's Breath", specialInfo: "Slow frost cloud that freezes them solid",
       reach: { l1: 124, l2: 130, low: 122, heavy: 154, launch: 110, airL: 110, airH: 126 },
@@ -110,7 +110,7 @@
       speed: 5, jump: 17, power: 1.03, tempo: 1.04, stats: { speed: 3, power: 4, range: 3 },
       arm: "Storm beaters", special: "Thunder Call", specialInfo: "Lightning falls where they stand. Keep moving!",
       reach: { l1: 118, l2: 122, low: 118, heavy: 142, launch: 114, airL: 110, airH: 122 },
-      sp: { startup: 14, active: 1, recover: 24, dmg: 165, stun: 34, block: 20, kb: 3, lift: 12, stop: 14, x1: 0, y0: 0, y1: 0, shot: "bolt" },
+      sp: { startup: 14, active: 1, recover: 24, dmg: 155, stun: 34, block: 20, kb: 3, lift: 12, stop: 14, x1: 0, y0: 0, y1: 0, shot: "bolt" },
     },
     {
       id: "brakka", name: "Brakka", title: "Iron Ox", style: "fist", hw: 40, h: 188, hp: 1100,
@@ -141,25 +141,25 @@
       sp: { startup: 20, active: 2, recover: 25, dmg: 148, stun: 36, block: 21, kb: 6, lift: 13, stop: 14, x1: 0, y0: 0, y1: 0, shot: "storm" },
     },
     {
-      id: "winter", name: "Captain Winter", title: "Keeper of the Gate", style: "fist", hw: 30, h: 178, hp: 980,
+      id: "winter", name: "Captain Winter", title: "Keeper of the Gate", style: "fist", hw: 30, h: 178, hp: 900,
       speed: 4.7, jump: 16.5, power: 0.98, tempo: 1.05, stats: { speed: 3, power: 3, range: 4 },
       arm: "Shield and thunder hammer", special: "Homeward Shield", specialInfo: "Flies out, breaks any fire, and comes back",
       reach: { l1: 112, l2: 122, low: 116, heavy: 146, launch: 112, airL: 110, airH: 124 },
       sp: { startup: 14, active: 1, recover: 22, dmg: 132, stun: 33, block: 20, kb: 7, lift: 10, stop: 13, x1: 0, y0: 0, y1: 0, shot: "shield" },
     },
     {
-      id: "void", name: "Void", title: "The Empty Crown", style: "sword", hw: 28, h: 184, hp: 980,
+      id: "void", name: "Void", title: "The Empty Crown", style: "sword", hw: 28, h: 184, hp: 900,
       speed: 4.7, jump: 17, power: 1.04, tempo: 1.08, stats: { speed: 3, power: 4, range: 4 },
       arm: "Shattered sword", special: "Event Horizon", specialInfo: "Opens a hole that drags them in. Block or run!",
       reach: { l1: 124, l2: 132, low: 124, heavy: 160, launch: 114, airL: 114, airH: 130 },
       sp: { startup: 16, active: 1, recover: 24, dmg: 150, stun: 35, block: 21, kb: 4, lift: 14, stop: 14, x1: 0, y0: 0, y1: 0, shot: "rift" },
     },
     {
-      id: "starx", name: "Star X", title: "Mage from Beyond", style: "cast", hw: 25, h: 182, hp: 950,
-      speed: 5.1, jump: 17.5, power: 0.98, tempo: 1.03, stats: { speed: 3, power: 3, range: 4 },
-      arm: "Star staff", special: "Starlift", specialInfo: "A seal hunts them, then a beam lifts them. Keep moving!",
-      reach: { l1: 126, l2: 130, low: 124, heavy: 156, launch: 114, airL: 114, airH: 128 },
-      sp: { startup: 14, active: 1, recover: 23, dmg: 145, stun: 34, block: 20, kb: 3, lift: 17, stop: 13, x1: 0, y0: 0, y1: 0, shot: "beam" },
+      id: "starx", name: "Star X", title: "Mage from Beyond", style: "cast", hw: 25, h: 182, hp: 900,
+      speed: 5.1, jump: 17.5, power: 0.96, tempo: 1.03, stats: { speed: 3, power: 3, range: 5 },
+      arm: "Star staff", special: "Starlift", specialInfo: "A seal hunts them, then a beam lifts them. Block or dodge!",
+      reach: { l1: 138, l2: 142, low: 134, heavy: 170, launch: 124, airL: 126, airH: 140 },
+      sp: { startup: 13, active: 1, recover: 24, dmg: 155, stun: 34, block: 20, kb: 3, lift: 17, stop: 13, x1: 0, y0: 0, y1: 0, shot: "beam" },
     },
   ];
   // Work out each fighter's final move list from the base moves and their stats.
@@ -248,7 +248,7 @@
     if (p.kind === "blast") return p.t < 7 ? box(p.x - 72, p.x + 72, -130, 0) : null;
     if (p.kind === "bolt" || p.kind === "storm") return p.t >= BOLT_DELAY && p.t < BOLT_DELAY + 5 ? box(p.x - 38, p.x + 38, -420, 0) : null;
     if (p.kind === "rift") return p.t >= RIFT_DELAY && p.t < RIFT_DELAY + 5 ? box(p.x - 82, p.x + 82, -230, 0) : null;
-    if (p.kind === "beam") return p.t >= BEAM_DELAY && p.t < BEAM_DELAY + 7 ? box(p.x - 46, p.x + 46, -520, 0) : null;
+    if (p.kind === "beam") return p.t >= BEAM_DELAY && p.t < BEAM_DELAY + 10 ? box(p.x - BEAM_HALF, p.x + BEAM_HALF, -520, 0) : null;
     if (p.kind === "cloud") return p.t > 8 ? box(p.x - 62, p.x + 62, -105, 0) : null;
     const r = p.kind === "bomb" ? 16 : p.kind === "flame" ? CHARS[p.char].fire.size : 30;
     return box(p.x - r, p.x + r, p.y - r, p.y + r);
@@ -496,7 +496,7 @@
       else if (m.shot === "bolt") add(inside(o.x + o.vx * 6), 0, 0, BOLT_DELAY + 12, f.face);
       else if (m.shot === "storm") for (let n = 0; n < 4; n++) { const x = f.x + f.face * (130 + n * 125); if (n === 0 || x > WALL && x < WORLD_W - WALL) add(inside(x), 0, 0, BOLT_DELAY + 12, f.face, 0, BOLT_DELAY - 8 - n * 11); }
       else if (m.shot === "rift") add(inside(f.x + f.face * 210), -96, 0, RIFT_DELAY + 14, f.face);
-      else if (m.shot === "beam") add(inside(f.x + f.face * Math.min(dist, 380)), 0, 0, BEAM_DELAY + 24, f.face);
+      else if (m.shot === "beam") add(inside(f.x + f.face * Math.min(dist, 620)), 0, 0, BEAM_DELAY + 24, f.face);
       else if (m.shot === "shield") add(f.x + f.face * 60, -108, f.face * 20, 180, f.face);
       else if (m.shot === "cloud") add(inside(f.x + f.face * 150), 0, f.face * 0.8, 130, f.face);
       else { add(f.x + 48, 0, 12, 34, 1); add(f.x - 48, 0, -12, 34, -1); }
@@ -750,7 +750,7 @@
   ];
 
   // How close each fighter wants to be before using their special.
-  const sensible = { jinzo: 330, morwen: 900, magnarr: 420, nyx: 900, skade: 560, motley: 520, adisa: 900, brakka: 360, corvin: 260, suri: 130, thor: 560, winter: 480, void: 420, starx: 500 };
+  const sensible = { jinzo: 330, morwen: 900, magnarr: 420, nyx: 900, skade: 560, motley: 520, adisa: 900, brakka: 360, corvin: 260, suri: 130, thor: 560, winter: 480, void: 420, starx: 760 };
 
   function createAI(level) {
     const L = AI_LEVELS[level] || AI_LEVELS[1];

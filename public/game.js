@@ -35,7 +35,7 @@ const BONE = "#ece2d0", DISPLAY = '"Grenze Gotisch", Georgia, serif', BODY = '"S
 const LOOKS = [
   { card: "#c8463a", glow: "#ff5a45" }, { card: "#4fae78", glow: "#5fe39a" }, { card: "#e8743b", glow: "#ff8a35" }, { card: "#9a76c9", glow: "#b98cff" }, { card: "#7fb8d6", glow: "#9be4ff" },
   { card: "#c9a02f", glow: "#ffc94a" }, { card: "#6f8fe0", glow: "#a9c8ff" }, { card: "#b0563a", glow: "#ff7a50" }, { card: "#9fb23f", glow: "#c4e05a" }, { card: "#e0862f", glow: "#ffa23a" },
-  { card: "#5aa6c9", glow: "#8fdcff" }, { card: "#3f74cf", glow: "#74b4ff" }, { card: "#6c6f86", glow: "#e8ecff" }, { card: "#c04a9c", glow: "#ff6fcf" },
+  { card: "#5aa6c9", glow: "#8fdcff" }, { card: "#3f74cf", glow: "#74b4ff" }, { card: "#6c6f86", glow: "#e8ecff" }, { card: "#2f9e4f", glow: "#4dff92" },
 ];
 const world3d = new Stage($("world"));
 
@@ -666,6 +666,12 @@ function drawAura(f, v) {
   if (f.char === 1) glow(...blade(74), 26 + 4 * Math.sin(v.clock * 0.2), v.look.glow, 0.4);
   if (f.char === 2) { const [bx, by] = blade(68); glow(bx, by, 46 + 5 * Math.sin(v.clock * 0.12), v.look.glow, 0.32); if (v.clock % 8 === 0) addBit("ember", bx + rand(-16, 16), by, rand(-0.3, 0.3), rand(-1.4, -0.4), 30, 2.4, v.look.glow); }
   if (f.char === 6) for (const other of [false, true]) { const q = blade(43, other); glow(...q, 17 + 3 * Math.sin(v.clock * 0.3), v.look.glow, 0.45); if ((v.clock + (other ? 5 : 0)) % 11 < 2) zigzag(...q, q[0] + rand(-24, 24), q[1] + rand(-24, 24), "#cfe0ff", 1.5); }
+  if (f.char === 13 && m && m.x1 && f.t >= m.startup - 1 && f.t < m.startup + m.active + 7) { // his blows open a seal in the air, right where they land
+    const k = clamp(1 - (f.t - m.startup - m.active) / 7, 0, 1), sx = x + f.face * m.x1 * 0.84, sy = y - (Math.max(20, m.y0) + Math.min(170, m.y1)) / 2, r = (m.heavy ? 62 : 40) * (0.7 + 0.3 * slide((f.t - m.startup + 2) / 5));
+    ctx.save(); ctx.translate(sx, sy); ctx.scale(0.55, 1); sigil(0, 0, r, clock * 0.09, v.look.glow, k); ctx.restore(); ctx.globalCompositeOperation = "lighter";
+    glow(sx, sy, r * 1.7, v.look.glow, 0.7 * k); glow(sx, sy, r * 0.6, "#ffffff", 0.8 * k);
+    if (!paused && f.t <= m.startup + m.active) for (let i = 0; i < (m.heavy ? 3 : 1); i++) addBit("spark", sx, sy, f.face * rand(4, 15), rand(-7, 7), rand(10, 20), rand(1.5, 3.5), i ? "#ffffff" : v.look.glow);
+  }
   if (f.char === 13) { // the star in the staff, and two sparks that circle him like moons
     const hot = m && (m.heavy || m.special), tip = blade(79); glow(...tip, (hot ? 66 : 40) + 5 * Math.sin(v.clock * 0.13), v.look.glow, hot ? 0.6 : 0.38);
     for (let i = 0; i < 2; i++) { const a = v.clock * (i ? -0.034 : 0.045) + i * 2, deep = Math.sin(a), px = x + Math.cos(a) * (i ? 46 : 58), py = y + v.joints.chest.y + (i ? 34 : -4) + deep * 13; glow(px, py, 11 + 3 * deep, v.look.glow, 0.6 + 0.3 * deep); glow(px, py, 4.5, "#ffffff", 0.9); }
@@ -809,9 +815,9 @@ function drawShots(s, clock) {
       } else { ctx.globalCompositeOperation = "lighter"; glow(p.x, p.y, 260 * (0.6 + after), look.glow, 1 - after); glow(p.x, p.y, 120, "#ffffff", 1 - after); ctx.globalCompositeOperation = "source-over"; }
     } else if (p.kind === "beam") { // a seal on the floor, and then the light of another sky
       const D = Sim.BEAM_DELAY, open = slide(p.t / 14), lock = clamp((p.t - Sim.BEAM_LOCK) / 6, 0, 1), k = clamp(1 - (p.t - D) / 24, 0, 1);
-      sigil(p.x, 0, (92 - 34 * lock) * open, clock * (0.02 + 0.05 * lock), look.glow, (p.t < D ? 0.55 + 0.45 * lock : k), 0.24);
+      sigil(p.x, 0, (118 - 34 * lock) * open, clock * (0.02 + 0.05 * lock), look.glow, (p.t < D ? 0.55 + 0.45 * lock : k), 0.24);
       if (p.t < D) { ctx.globalCompositeOperation = "lighter"; glow(p.x, 0, 130, look.glow, 0.25 + 0.4 * lock, 0.25); ctx.globalAlpha = 0.12 + 0.3 * lock; ctx.fillStyle = look.glow; ctx.fillRect(p.x - 1.5 - lock, -700, 3 + 2 * lock, 700); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
-      else { pillar(p.x, 58 * Math.min(1, (p.t - D + 2) / 4) * (0.35 + 0.65 * k), look.glow, k, clock); if (!paused && k > 0.3) for (let i = 0; i < 2; i++) addBit("ember", p.x + rand(-46, 46), -rand(0, 120), rand(-0.3, 0.3), rand(-13, -6), 28, rand(1.6, 4), i ? "#ffffff" : look.glow); }
+      else { pillar(p.x, 84 * Math.min(1, (p.t - D + 2) / 4) * (0.35 + 0.65 * k), look.glow, k, clock); if (!paused && k > 0.3) for (let i = 0; i < 2; i++) addBit("ember", p.x + rand(-46, 46), -rand(0, 120), rand(-0.3, 0.3), rand(-13, -6), 28, rand(1.6, 4), i ? "#ffffff" : look.glow); }
     } else if (p.kind === "frost") {
       ctx.globalCompositeOperation = "lighter";
       glow(p.x, p.y, 105, "#7fcfff", 0.6);
@@ -869,7 +875,7 @@ function drawShots(s, clock) {
 // ===== 8. Camera and scene ==================================================
 
 const cam = { x: 800, y: 0, z: 1.1 };
-let views = [], dim = 0, bars = 0, koFlash = 0, clock = 0, showBoxes = false;
+let views = [], punch = 0, dim = 0, bars = 0, koFlash = 0, clock = 0, showBoxes = false;
 
 function world() { ctx.translate(W / 2, GROUND); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y); }
 
@@ -893,7 +899,7 @@ function updateCamera(s) {
     cam.x = inYard(f.x + f.face * x, half); cam.y = y; cam.z = z; dim += (0.3 - dim) * 0.1; bars += (1 - bars) * 0.16; return;
   }
   if (s.phase === "finisher") {
-    const f = s.f[s.winner], [x, y, z] = scriptCamera(FINISHERS[f.char].camera, s.pt); cam.x = inYard(f.x + f.face * x, W / 2 / z); cam.y = y; cam.z = z; dim += (0.5 - dim) * 0.2; bars += (1 - bars) * 0.3; return;
+    const f = s.f[s.winner]; let [x, y, z] = scriptCamera(FINISHERS[f.char].camera, finishTime(s)); punch = calm ? 0 : bracing(s) || punch * 0.8; z *= 1 + 0.22 * punch; cam.x = inYard(f.x + f.face * x, W / 2 / z); cam.y = y; cam.z = z; dim += ((finishTime(s) > FINISHERS[f.char].blow ? 0.2 : 0.5) - dim) * 0.2; bars += (1 - bars) * 0.3; return;
   }
   const [a, b] = s.f, who = casting(s), wait = s.phase === "finish", koing = s.phase === "ko" && s.pt < Sim.KO_SLOW_TICKS && s.winner >= 0, winner = s.phase === "ko" && (s.pt > Sim.KO_SLOW_TICKS + 15 || s.finished) && s.winner >= 0;
   let x = (a.x + b.x) / 2, z = clamp(1230 / (Math.abs(a.x - b.x) + 385), 1.03, 1.8), y = Math.min(0, Math.min(a.y, b.y) * 0.3 + 30), speed = 0.09;
@@ -942,6 +948,8 @@ function drawFight(s, alpha) {
   ctx.restore();
   ctx.restore();
   if (who >= 0 && !calm && !game.show) speedLines(views[who].look.glow);
+  if (!calm && bracing(s) > 0) speedLines(views[s.winner].look.glow);
+  world3d.stark(!calm && landing(s));
   if (koFlash > 0) { ctx.globalAlpha = calm ? 0.15 : koFlash / 20 * 0.62; ctx.fillStyle = "#c01810"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   if (bars > 0.01) { ctx.fillStyle = "#050306"; ctx.fillRect(0, 0, W, 54 * bars); ctx.fillRect(0, H - 54 * bars, W, 54 * bars + 1); }
   if (!game.show) drawCallFire(game.auth || s);
@@ -1051,7 +1059,7 @@ function announcing(s) {
   if (s.phase === "intro") return ["i", s.round, Math.min(11, s.pt - Sim.roundCall(s))];
   if (s.phase === "fight") return s.pt < FIGHT_SIGN && ["f", Math.min(s.pt, 7)];
   if (s.phase === "finish") return ["e", Math.min(s.pt, 9)];
-  if (s.phase === "finisher") return ["x", clamp(s.pt - FINISHERS[s.f[s.winner].char].blow, 0, 22), s.pt >= FINISHERS[s.f[s.winner].char].blow + 76];
+  if (s.phase === "finisher") return ["x", clamp(s.pt - blowTick(s), 0, 22), s.pt >= blowTick(s) + 76];
   return [s.phase, Math.max(KO_CALL, Math.min(s.pt, KO_CALL + 8)), s.pt < 118 ? 0 : Math.min(s.pt - 117, 13)];
 }
 // The health bars are made of what the arena is made of: gold and fire, ice, or storm-dark iron.
@@ -1154,7 +1162,7 @@ function calling(s) {
   if (s.phase === "intro") { const pt = s.pt - Sim.roundCall(s); if (pt < 0 || inVersus(s) || Sim.entranceOf(s) >= 0) return null; [text, t] = [isFinal(s) ? "Final round" : `Round ${s.round}`, pt / 10]; }
   else if (s.phase === "fight" && s.pt < FIGHT_SIGN) [text, t] = ["Fight", (s.pt + 1) / 6]; // appears, and is called, in the instant you can move
   else if (s.phase === "finish") { if (s.pt > 0) [text, t] = ["End it!", s.pt / 8]; }
-  else if (s.phase === "finisher") { const pt = s.pt - FINISHERS[s.f[s.winner].char].blow; if (pt > 14 && pt < 76) return { text: "K.O.", t: clamp((pt - 14) / 6, 0, 1), y: OY + (thumbs.on ? 270 : 190), size: 160 }; }
+  else if (s.phase === "finisher") { const pt = s.pt - blowTick(s); if (pt > 14 && pt < 76) return { text: "K.O.", t: clamp((pt - 14) / 6, 0, 1), y: OY + (thumbs.on ? 270 : 190), size: 160 }; }
   else if (s.phase === "ko") {
     const timeUp = s.f[0].hp > 0 && s.f[1].hp > 0;
     if (s.pt > KO_CALL && s.pt < 118 && !s.finished) [text, t] = [timeUp ? "Time" : s.winner < 0 ? "Double K.O." : "K.O.", (s.pt - KO_CALL) / 6];
@@ -1231,7 +1239,7 @@ function callLines(s) {
   else if (finish && s.phase === "ko" && s.pt >= KO_CALL && s.pt < 60) { line = flawless(s) ? "K.O.! Perfect!" : "K.O.!"; key = `ko${s.round}`; } // after the crash of the blow, so neither hides the other
   else if (s.phase === "ko" && s.pt >= 118) { line = s.winner < 0 ? "Draw!" : `${CHARS[s.f[s.winner].char].name} Wins!`; key = `win${s.round}`; sting = true; }
   else if (s.phase === "finish" && s.pt >= 1) { line = "End it!"; key = "end"; }
-  else if (s.phase === "finisher" && s.pt >= FINISHERS[s.f[s.winner].char].blow + 5) { line = flawless(s) ? "K.O.! Perfect!" : "K.O.!"; key = `ko${s.round}`; }
+  else if (s.phase === "finisher" && s.pt >= blowTick(s) + 9) { line = flawless(s) ? "K.O.! Perfect!" : "K.O.!"; key = `ko${s.round}`; }
   if (!line || game.said === key) return;
   game.said = key; if (key.startsWith("ko")) audio.koCall();
   speakAnnouncer(line, { sting });
@@ -1395,11 +1403,38 @@ function nameCard(s, who) {
 // ===== 12. Finishing moves ==================================================
 // The acting is in finishers.js. The rules only say that the winner pressed special in time, and how long it takes.
 
-const finishTime = s => (s.phase === "finisher" ? Math.min(s.pt, Sim.FINISHER_TICKS - 1) : Sim.FINISHER_TICKS - 1);
+// The scenes are written for 300 frames. Around the blow they run slower, and stand still while it lands. SLOW: ticks of the game before
+// the blow, for the stillness and after it, and how many frames of the scene go by in the two slow parts.
+const SCENE = 300, SLOW = { into: 36, scene: 12, still: 12, out: 36, rest: 14 };
+function sceneTime(pt, blow) {
+  const start = blow - SLOW.scene; if (pt < start) return pt;
+  pt -= start; if (pt < SLOW.into) return start + SLOW.scene * pt / SLOW.into;
+  pt -= SLOW.into; if (pt < SLOW.still) return blow;
+  pt -= SLOW.still; if (pt < SLOW.out) return blow + SLOW.rest * pt / SLOW.out;
+  return blow + SLOW.rest + pt - SLOW.out;
+}
+const finisherOf = s => FINISHERS[s.f[s.winner].char];
+const finishTime = s => (s.phase === "finisher" ? Math.min(sceneTime(s.pt, finisherOf(s).blow), SCENE - 1) : SCENE - 1);
+const bracing = s => (s.phase === "finisher" && finishTime(s) <= finisherOf(s).blow ? clamp((s.pt - finisherOf(s).blow + SLOW.scene) / SLOW.into, 0, 1) : 0); // from 0 to 1 while the blow is coming
+const blowTick = s => finisherOf(s).blow - SLOW.scene + SLOW.into; // when it lands, in ticks of the game
+const landing = s => s.phase === "finisher" && finishTime(s) === finisherOf(s).blow;
+
+// The blow tears the hall up: a wave of fire and stone runs out from the loser to both sides, and rocks come down from the roof
+function shockwave(x, char, color, safe, n, big) {
+  const many = calm ? 0.4 : 1;
+  for (const side of [-1, 1]) {
+    const at = x + side * n * 118; if (at < 10 || at > Sim.WORLD_W - 10 || Math.abs(at - safe) < 95) continue;
+    blast(at, -46 - big * 20, (120 + 26 * n) * big, char, 24); scorch(at, 34 * big, char, 130);
+    for (let i = 0; i < 9 * many; i++) addBit("ink", at + rand(-40, 40), -2, side * rand(1, 9), rand(-17, -6), rand(40, 70), rand(3, 9), i % 2 ? "#2a1c18" : "#4a3228");
+    for (let i = 0; i < 7 * many; i++) addBit("ember", at + rand(-50, 50), -rand(0, 90), side * rand(1, 7), rand(-9, -2), rand(26, 50), rand(2, 6), color);
+  }
+  ring(x, 0, (220 + n * 150) * big, color, true); shake = Math.max(shake, (46 - n * 6) * big);
+  for (let i = 0; i < 5 * many; i++) addBit("ink", x + rand(-560, 560), -rand(520, 700), rand(-1, 1), rand(4, 9), rand(60, 90), rand(3, 10), "#2a1c18");
+}
 
 function playFinisher(s) {
   if (s.phase !== "finisher" && !s.finished) {
-    if (game.finisher) { game.finisher = null; clearEffects(); for (const [i, v] of views.entries()) { v.stand = v.scene = null; v.spin = 0; v.lastX = null; unwind(v, s.f[i].char); } } // the server knew better: it was not pressed in time
+    if (game.finisher) { world3d.stark(false); game.finisher = null; clearEffects(); for (const [i, v] of views.entries()) { v.stand = v.scene = null; v.spin = 0; v.lastX = null; unwind(v, s.f[i].char); } } // the server knew better: it was not pressed in time
     return;
   }
   const w = s.winner, f = s.f[w], o = s.f[1 - w], v = views[w], u = views[1 - w], e = FINISHERS[f.char], t = finishTime(s), done = s.finished;
@@ -1412,13 +1447,20 @@ function playFinisher(s) {
   act(v, f, a, f.x + f.face * a.x, a.walk ? "walk" : "scene"); act(u, o, b, o.x + f.face * b.x, t >= e.blow ? "ko" : "scene");
   if (done) { if (!game.finisher.over) { game.finisher.over = true; unwind(v, f.char); v.spin = 0; } v.scene = null; v.stand.st = f.st; v.stand.y = 0; return; } // the winner is free again, the loser stays down
   const fx = stageHand(v, f), on = stageHand(u, o, u.stand, v.look.glow); on.home = stageHand(u, o, { x: o.x, y: 0 }, v.look.glow); // everything in the color of the one who does it
+  on.hurt = () => { u.pain = 1; u.flash = 5; game.finisher.hits = (game.finisher.hits || 0) + 1; game.finisher.pop = 1; };
   e.events.forEach(([at, run], i) => { if (at <= t && at > t - 12 && !game.finisher.done.has(i)) { game.finisher.done.add(i); run(fx, on); } });
-  if (t >= e.blow && !game.finisher.blow) { game.finisher.blow = true; audio.ko(0); koFlash = 8; }
+  const run = game.finisher, waves = (from, n, x, big) => { for (let i = 1; i <= n; i++) if (t > from + i * 3 && !run.done.has(`${from}:${i}`)) { run.done.add(`${from}:${i}`); on.hurt(); shockwave(x, f.char, v.look.glow, v.stand.x, i, big); } };
+  if (t >= e.blow && !run.blow) { run.blow = true; run.from = u.stand.x; audio.ko(0); koFlash = 4; audio.play("boom", { volume: 1.5, to: audio.fight }); audio.play("thunder", { volume: 1.1, delay: 0.12, to: audio.fight }); }
+  if (run.blow) waves(e.blow, 5, run.from, 1);
+  if (e.crater > e.blow && t >= e.crater) waves(e.crater, 3, run.landed ??= u.stand.x, 0.7);
+  if (t > 16 && t < e.blow && clock % (t > e.blow * 0.6 ? 2 : 4) === 0) fx.embers(1, 80, 1.6); // power gathers around the winner
+  if (t > e.blow + 24 && clock % 5 === 0 && !u.hidden) { on.smoke(1, "#1a1210", 30); on.embers(1, 80, 0.8); } // and the loser smolders
 }
 
 function paintFinisher(s) {
   const w = s.winner, f = s.f[w], o = s.f[1 - w], e = FINISHERS[f.char], v = views[w], u = views[1 - w]; if (!v.joints || !u.joints) return;
-  const t = finishTime(s), at = e.crater ?? e.blow, end = Sim.FINISHER_TICKS;
+  const t = finishTime(s), at = e.crater ?? e.blow, end = SCENE;
+  if (t < e.blow && !v.hidden) { const k = clamp((t - 16) / (e.blow - 16), 0, 1); ctx.globalCompositeOperation = "lighter"; glow(v.sx, v.sy - 95, 150 + 60 * k + 8 * Math.sin(clock * 0.5), v.look.glow, 0.34 * k); glow(v.sx, 0, 200 * k, v.look.glow, 0.5 * k, 0.2); ctx.globalCompositeOperation = "source-over"; }
   if (at && t >= at && game.finisher) { const x = (game.finisher.crater ??= u.stand ? u.stand.x : o.x); brokenFloor(x, slide((t - at) / 9), 1 - 0.75 * clamp((t - at - 14) / (end - at - 14), 0, 1), v.look.glow); }
   if (!e.draw) return;
   ctx.save(); e.draw(t, painter(f, v, f.x), painter(o, u, o.x, v.look.glow)); ctx.restore();
@@ -1437,8 +1479,14 @@ function brokenFloor(x, open, heat, color) {
 
 // Its name, at the start
 function finisherCard(s) {
-  const f0 = s.f[s.winner], blow = FINISHERS[f0.char].blow, dread = s.pt < blow ? clamp((s.pt - 14) / (blow - 14), 0, 1) : clamp(1 - (s.pt - blow) / 60, 0, 1); // the light closes in until the blow
+  const f0 = s.f[s.winner], blow = FINISHERS[f0.char].blow, at = finishTime(s), dread = at <= blow ? clamp((at - 14) / (blow - 14), 0, 1) : clamp(1 - (at - blow) / 60, 0, 1); // the light closes in until the blow
   if (dread > 0) { const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.34, W / 2, H / 2, Math.hypot(W, H) * 0.54); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.7, rgba("#090103", 0.55 * dread)); g.addColorStop(1, rgba("#2a0206", 0.92 * dread)); ctx.save(); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+  const run = game.finisher, hits = run && run.hits || 0;
+  if (hits > 1) { // the blows are counted on the loser's side
+    const right = f0.face > 0, size = 104 * (1 + 0.4 * run.pop), hx = right ? W - 54 - EDGE : 54 + EDGE; run.pop *= 0.86;
+    ctx.save(); ctx.globalAlpha = clamp((SCENE - at) / 14, 0, 1); ctx.textBaseline = "alphabetic"; ctx.textAlign = right ? "right" : "left"; ctx.lineJoin = "round"; ctx.lineWidth = 10; ctx.strokeStyle = "#120608"; ctx.font = `700 ${size}px ${DISPLAY}`;
+    ctx.strokeText(`${hits} hits`, hx, 176); ctx.fillStyle = emberText(ctx, 176 - size * 0.62, size * 0.72); ctx.fillText(`${hits} hits`, hx, 176); ctx.restore();
+  }
   const t = s.pt, who = s.winner, k = slide((t - 16) / 20) * clamp((112 - t) / 16, 0, 1); if (k <= 0) return;
   const f = s.f[who], left = f.face > 0, x = left ? 70 + EDGE : W - 70 - EDGE;
   ctx.save(); ctx.textBaseline = "alphabetic"; ctx.textAlign = left ? "left" : "right"; ctx.globalAlpha = k; ctx.shadowColor = "#000"; ctx.shadowBlur = 16;
@@ -1997,7 +2045,7 @@ function tick() {
     hearRushes(s); callLines(game.auth || s);
     playEntrance(s); playFinisher(s);
     for (let i = 0; i < 2; i++) { updateView(views[i], views[i].stand || s.f[i], s.freeze > 0, views[i].scene); if (views[i].away) views[i].hidden = true; views[i].ox *= 0.82; views[i].oy *= 0.82; }
-    updateCamera(s); updateHud(s); updateEffects();
+    updateCamera(s); updateHud(s); if (!landing(s) && !(bracing(s) > 0 && clock % 3)) updateEffects(); // sparks and stones slow down with the scene
     if (koFlash > 0) koFlash--;
   } else if (!game) updateMenus();
   if (thumbs.on) {
