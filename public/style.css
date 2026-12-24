@@ -139,14 +139,14 @@ nav > button:hover::before, nav > button:focus-visible::before { transform: none
 .place:disabled { opacity: 1; }
 .touch .place { width: 296px; height: 167px; } .touch .place span { font-size: 32px; }
 #roster { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-#cards { display: grid; grid-template-columns: repeat(6, 104px); gap: 8px 4px; }
-.card { position: relative; height: 106px; padding: 3px; background: linear-gradient(#6a543f, #2c2019); clip-path: var(--blade); transition: transform .12s, background .12s; }
-.card:nth-child(n + 7) { left: -14px; }
-.card:nth-child(-n + 6) { left: 4px; }
+#cards { display: grid; grid-template-columns: repeat(7, 94px); gap: 8px 2px; }
+.card { position: relative; height: 102px; padding: 3px; background: linear-gradient(#6a543f, #2c2019); clip-path: var(--blade); transition: transform .12s, background .12s; }
+.card:nth-child(n + 8) { left: -14px; }
+.card:nth-child(-n + 7) { left: 4px; }
 .card::before { content: ""; position: absolute; inset: 3px; clip-path: var(--blade); background: linear-gradient(color-mix(in srgb, var(--c) 45%, #120a0b), #0a0708); }
-.card img { position: relative; width: 98px; height: 100px; object-fit: cover; display: block; clip-path: var(--blade); filter: saturate(.8) brightness(.82); transition: filter .12s, transform .12s; }
+.card img { position: relative; width: 88px; height: 96px; object-fit: cover; display: block; clip-path: var(--blade); filter: saturate(.8) brightness(.82); transition: filter .12s, transform .12s; }
 .card span { position: absolute; inset: auto 3px 3px; padding: 18px 8px 4px 0; font-size: 17px; clip-path: polygon(4px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); background: linear-gradient(transparent, #0a0708f0 60%); }
-.card .long { font-size: 13px; padding-right: 7px; letter-spacing: -.01em; white-space: nowrap; }
+.card .long { font-size: 14px; line-height: 1; letter-spacing: -.01em; }
 .card:hover img, .card.p1 img, .card.p2 img { filter: none; transform: scale(1.05); }
 .card:hover { transform: translateY(-4px); }
 .card:focus-visible { outline: none; background: var(--ember); }

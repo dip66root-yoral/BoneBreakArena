@@ -17,6 +17,7 @@
   const ROUND_SECONDS = 60, WINS_NEEDED = 2, MAX_ROUNDS = 5;
   const SPECIAL_COST = 50, MAX_METER = 100, MAX_GUARD = 100;
   const BOLT_DELAY = 26; // warning time before lightning lands
+  const RIFT_DELAY = 48, RIFT_PULL = 3.4, RIFT_REACH = 430; // how long a rift pulls before it falls in on itself, how hard, and from how far
   const INTRO_TICKS = 78, VERSUS_TICKS = 96, ENTRANCE_TICKS = 300, KO_SLOW_TICKS = 100, KO_TICKS = 200, SLOW_MO = 0.25;
   // The blow that would win the match leaves the loser swaying: the winner has FINISH_WAIT frames to press special, and
   // then the finishing move plays (FINISHER_TICKS). The two stand FINISH_MARK to each side of the middle for it.
@@ -57,7 +58,7 @@
   const FIRE = {
     jinzo: { speed: 14 }, morwen: { speed: 13, dmg: 1.1, cool: 125 }, magnarr: { speed: 10.5, size: 38, dmg: 1.12, cool: 180 }, nyx: { speed: 17, size: 21, dmg: 0.9 }, skade: { speed: 13 },
     motley: { speed: 13.5 }, adisa: { speed: 15 }, brakka: { speed: 11.5, size: 34, dmg: 1.05, cool: 160 }, corvin: { speed: 12.5 }, suri: { speed: 15, size: 32, dmg: 1.08, cool: 115 },
-    thor: { speed: 16, size: 28, dmg: 1.04, cool: 150 }, winter: { speed: 13, size: 25 },
+    thor: { speed: 16, size: 28, dmg: 1.04, cool: 150 }, winter: { speed: 13, size: 25 }, void: { speed: 12, size: 29, dmg: 1.05, cool: 150 },
   };
   // reach = how far each hitbox extends from the fighter's middle.
   const CHARS = [
@@ -145,6 +146,13 @@
       reach: { l1: 112, l2: 122, low: 116, heavy: 146, launch: 112, airL: 110, airH: 124 },
       sp: { startup: 14, active: 1, recover: 22, dmg: 132, stun: 33, block: 20, kb: 7, lift: 10, stop: 13, x1: 0, y0: 0, y1: 0, shot: "shield" },
     },
+    {
+      id: "void", name: "Void", title: "The Empty Crown", style: "sword", hw: 28, h: 184, hp: 980,
+      speed: 4.7, jump: 17, power: 1.04, tempo: 1.08, stats: { speed: 3, power: 4, range: 4 },
+      arm: "Shattered sword", special: "Event Horizon", specialInfo: "Opens a hole that drags them in. Block or run!",
+      reach: { l1: 124, l2: 132, low: 124, heavy: 160, launch: 114, airL: 114, airH: 130 },
+      sp: { startup: 16, active: 1, recover: 24, dmg: 150, stun: 35, block: 21, kb: 4, lift: 14, stop: 14, x1: 0, y0: 0, y1: 0, shot: "rift" },
+    },
   ];
   // Work out each fighter's final move list from the base moves and their stats.
   for (const c of CHARS) {
@@ -231,6 +239,7 @@
     if (p.kind === "wave") return box(p.x - 45, p.x + 45, -78, 0);
     if (p.kind === "blast") return p.t < 7 ? box(p.x - 72, p.x + 72, -130, 0) : null;
     if (p.kind === "bolt" || p.kind === "storm") return p.t >= BOLT_DELAY && p.t < BOLT_DELAY + 5 ? box(p.x - 38, p.x + 38, -420, 0) : null;
+    if (p.kind === "rift") return p.t >= RIFT_DELAY && p.t < RIFT_DELAY + 5 ? box(p.x - 82, p.x + 82, -230, 0) : null;
     if (p.kind === "cloud") return p.t > 8 ? box(p.x - 62, p.x + 62, -105, 0) : null;
     const r = p.kind === "bomb" ? 16 : p.kind === "flame" ? CHARS[p.char].fire.size : 30;
     return box(p.x - r, p.x + r, p.y - r, p.y + r);
@@ -477,6 +486,7 @@
       else if (m.shot === "bomb") add(f.x + f.face * 40, -125, f.face * Math.max(3, Math.min(15, (dist - 40) / 32)), 90, f.face, -9); // aimed to land near them
       else if (m.shot === "bolt") add(inside(o.x + o.vx * 6), 0, 0, BOLT_DELAY + 12, f.face);
       else if (m.shot === "storm") for (let n = 0; n < 4; n++) { const x = f.x + f.face * (130 + n * 125); if (n === 0 || x > WALL && x < WORLD_W - WALL) add(inside(x), 0, 0, BOLT_DELAY + 12, f.face, 0, BOLT_DELAY - 8 - n * 11); }
+      else if (m.shot === "rift") add(inside(f.x + f.face * 210), -96, 0, RIFT_DELAY + 14, f.face);
       else if (m.shot === "shield") add(f.x + f.face * 60, -108, f.face * 20, 180, f.face);
       else if (m.shot === "cloud") add(inside(f.x + f.face * 150), 0, f.face * 0.8, 130, f.face);
       else { add(f.x + 48, 0, 12, 34, 1); add(f.x - 48, 0, -12, 34, -1); }
@@ -547,6 +557,11 @@
           p.dir = to; p.vx = Math.max(-22, Math.min(22, p.vx + to * 0.9 * dt)); p.y += (f.y - 108 - p.y) * 0.12 * dt;
           if (Math.abs(f.x - p.x) < 36 || p.t > 170) { p.life = 0; events.push({ k: "caught", key: `caught:${p.own}:${p.seq}`, i: p.own, x: p.x }); }
         }
+      }
+      if (p.kind === "rift") { // drags the other fighter along the floor or through the air. Walking away is a little faster, blocking holds better
+        const o = s.f[1 - p.own], gap = p.x - o.x, grip = p.t < 8 || p.t >= RIFT_DELAY || o.st === "down" || o.st === "getup" || o.st === "ko" || Math.abs(gap) > RIFT_REACH ? 0 : canBlock(o) ? 0.4 : 1;
+        o.x += Math.sign(gap) * Math.min(Math.abs(gap), RIFT_PULL * grip * dt);
+        if (p.t >= RIFT_DELAY && !p.lit) { p.lit = 1; events.push({ k: "burst", key: `burst:${p.own}:${p.seq}`, i: p.own, kind: "rift", x: p.x, y: -96 }); }
       }
       if ((p.kind === "bolt" || p.kind === "storm") && p.t >= BOLT_DELAY && !p.lit) { p.lit = 1; events.push({ k: "burst", key: `burst:${p.own}:${p.seq}${p.kind === "storm" ? `:${p.x}` : ""}`, i: p.own, kind: "bolt", x: p.x, y: 0 }); }
     }
@@ -721,7 +736,7 @@
   ];
 
   // How close each fighter wants to be before using their special.
-  const sensible = { jinzo: 330, morwen: 900, magnarr: 420, nyx: 900, skade: 560, motley: 520, adisa: 900, brakka: 360, corvin: 260, suri: 130, thor: 560, winter: 480 };
+  const sensible = { jinzo: 330, morwen: 900, magnarr: 420, nyx: 900, skade: 560, motley: 520, adisa: 900, brakka: 360, corvin: 260, suri: 130, thor: 560, winter: 480, void: 420 };
 
   function createAI(level) {
     const L = AI_LEVELS[level] || AI_LEVELS[1];
@@ -787,6 +802,6 @@
   // Where a fight can take place. It changes nothing in the rules; the list is here so that the server knows it too.
   const ARENAS = [{ id: "temple", name: "Blood Moon Temple" }, { id: "bridge", name: "Frozen Bridge" }, { id: "peak", name: "Thunder Peak" }];
 
-  return { WORLD_W, IN, CHARS, ARENAS, SPECIAL_COST, MAX_METER, MAX_GUARD, INTRO_TICKS, VERSUS_TICKS, ENTRANCE_TICKS, roundCall, entranceOf, KO_SLOW_TICKS, FINISH_WAIT, FINISHER_TICKS, FINISH_MARK, BOLT_DELAY, WINS_NEEDED,
+  return { WORLD_W, IN, CHARS, ARENAS, SPECIAL_COST, MAX_METER, MAX_GUARD, INTRO_TICKS, VERSUS_TICKS, ENTRANCE_TICKS, roundCall, entranceOf, KO_SLOW_TICKS, FINISH_WAIT, FINISHER_TICKS, FINISH_MARK, BOLT_DELAY, RIFT_DELAY, WINS_NEEDED,
            createMatch, clone, step, hurtBoxes, hitBox, shotBox, createAI };
 });

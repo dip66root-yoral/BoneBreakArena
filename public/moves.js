@@ -114,6 +114,12 @@ const TECH = {
   thunderclap: { limb: "n", wind: { lean: -18, head: -8, yaw: 40, n: [150, 200], f: [84, 104], out: 40, ...BACK }, hit: { lean: 34, yaw: -20, n: [80, 74], f: [74, 100], out: 4, ...DEEP }, past: { lean: 40, yaw: -34, n: [52, 40], f: [80, 104], out: 8, ...DEEP } }, // hammer over the shield's rim
   skyfall: { limb: "w", wind: { lean: -20, head: -26, yaw: 34, n: [172, 184], f: [166, 182], w: 184, N: -0.34, F: [0.24, 0.05], h: 0.97 }, hit: { lean: 58, head: -8, yaw: 4, n: [44, 24], f: [36, 20], w: 52, ...SINK, F: 0.58, h: 0.5 }, past: { lean: 60, head: -20, yaw: 4, n: [40, 20], f: [32, 16], w: 46, ...SINK, F: 0.58, h: 0.48 } }, // calls the storm down into the axe, and drives it into the ground
 
+  // ----- Void: one hand on the sword, the other for everything else -----
+  riftfall: { limb: "w", hop: 44, wind: { lean: -10, head: -6, yaw: 50, n: [160, 190], f: [30, 60], out: 34, w: 216, N: { a: [-14, -34] }, F: { a: [10, -22] } }, hit: { lean: 40, yaw: -24, n: [70, 62], f: [-50, -20], w: 66, ...DEEP }, past: { lean: 52, head: -14, yaw: -40, n: [24, 14], f: [-60, -30], w: 8, ...DEEP, h: 0.6 } }, // rises as if nothing held him, then falls like a tower
+  riftdash: { limb: "w", hop: 12, wind: { lean: 6, head: 6, yaw: 74, n: [-40, 60], f: [70, 90], w: 90, N: { a: [-10, -40] }, F: { a: [16, -30] } }, hit: { lean: 38, head: -18, yaw: -38, n: [88, 90], f: [-60, -40], w: 90, N: { a: [-46, -60] }, F: { a: [-24, -50] } }, past: { lean: 30, head: -14, yaw: -30, n: [84, 92], f: [-50, -30], w: 91, ...LUNGE } }, // glides in behind the point, feet off the floor
+  grasp: { limb: "f", wind: { lean: -8, head: 8, yaw: -20, n: [-20, 0], f: [10, 110], w: 40, ...BACK }, hit: { lean: 18, head: 4, yaw: 64, n: [-34, -14], f: [90, 92], w: 40, ...LUNGE }, past: { lean: 2, head: 10, yaw: 40, n: [-30, -10], f: [66, 134], w: 40, ...BACK } }, // an open hand, and then it closes
+  engulf: { limb: "f", wind: { lean: -10, head: 12, yaw: 10, n: [-20, 6], f: [-20, 50], w: 40, ...TALL }, hit: { lean: 4, head: -4, yaw: 58, n: [-34, -10], f: [98, 100], w: 40, out: 34, N: -0.42, F: 0.34, h: 0.9 }, past: { lean: -6, head: 8, yaw: 52, n: [-30, -6], f: [84, 150], w: 40, out: 30, N: -0.42, F: 0.34, h: 0.92 } },
+
   // ----- In the air -----
   airpunch: { limb: "n", wind: { lean: -4, yaw: 60, n: [0, 96], f: [40, 110], ...TUCK }, hit: { lean: 32, yaw: -26, n: [72, 68], f: [-30, 20], ...TRAIL }, past: { lean: 34, yaw: -36, n: [54, 44], f: [-30, 30], ...TRAIL } },
   airsmash: { limb: "n", wind: { lean: -24, head: -8, yaw: 24, n: [188, 214], f: [178, 210], ...TUCK }, hit: { lean: 44, yaw: -8, n: [62, 54], f: [56, 50], ...TRAIL }, past: { lean: 56, yaw: -10, n: [20, 0], f: [16, 0], ...TRAIL } },
@@ -157,6 +163,7 @@ const FORMS = [
   "thrust/buttend twirl/crescent halfmoon/kneeup thrust/skewer lowcut/sweep spincut/tornado twirl/overhead riser/flash farthrust/flykick aircut/airkick aircleave/airwheel pyre swordfire/spitfire", // Suri: a burning staff that never stops turning
   "cut/buttend rise/hookpull cleave/elbow shoulder/skewer lowcut/stomp overhead/cleave spincut/leapcut riser/uplift leapcut/dashcut aircut aircleave skyfall swordfire/heave", // Thor: an axe swung the way weather moves
   "rimshot/bash twirl/cut rimspin/thunderclap side/bash lowspin/lowcut overhead/rimspin spincut/gatedrop bashrise/riser gatedrop/dashcut aircut/airkick aircleave/airwheel skyhurl swordfire/throwfire", // Captain Winter: never still, shield and hammer taking turns
+  "cut/grasp halfmoon/reverse grasp/draw riftdash/shoulder lowcut/drag riftfall/thrust spincut/halfmoon rise/uplift riftdash/riftfall aircut aircleave engulf throwfire/swordfire", // Void: slow, upright, and suddenly there
 ].map(line => Object.fromEntries("l1 l2 l3 step low heavy heavy2 launch long airL airH special fire".split(" ").map((k, i) => [k, line.split(" ")[i].split("/")])));
 
 // ===== Turning the descriptions into angles =====

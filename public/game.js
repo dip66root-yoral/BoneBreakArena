@@ -35,7 +35,7 @@ const BONE = "#ece2d0", DISPLAY = '"Grenze Gotisch", Georgia, serif', BODY = '"S
 const LOOKS = [
   { card: "#c8463a", glow: "#ff5a45" }, { card: "#4fae78", glow: "#5fe39a" }, { card: "#e8743b", glow: "#ff8a35" }, { card: "#9a76c9", glow: "#b98cff" }, { card: "#7fb8d6", glow: "#9be4ff" },
   { card: "#c9a02f", glow: "#ffc94a" }, { card: "#6f8fe0", glow: "#a9c8ff" }, { card: "#b0563a", glow: "#ff7a50" }, { card: "#9fb23f", glow: "#c4e05a" }, { card: "#e0862f", glow: "#ffa23a" },
-  { card: "#5aa6c9", glow: "#8fdcff" }, { card: "#3f74cf", glow: "#74b4ff" },
+  { card: "#5aa6c9", glow: "#8fdcff" }, { card: "#3f74cf", glow: "#74b4ff" }, { card: "#6c6f86", glow: "#e8ecff" },
 ];
 const world3d = new Stage($("world"));
 
@@ -111,7 +111,7 @@ const readPlayer = i => readKeys(i) | readPad(i);
 
 const audio = new AudioManager(), announcer = new Announcer(audio);
 const speakAnnouncer = (text, options) => announcer.speak(text, options); // for example speakAnnouncer("Round 1", { dramatic: true })
-const THROAT = [0.8, 0.9, 0.56, 0.94, 0.86, 0.9, 0.74, 0.62, 0.72, 0.88, 0.64, 0.76]; // how deep each fighter's voice is: below 1 is deeper
+const THROAT = [0.8, 0.9, 0.56, 0.94, 0.86, 0.9, 0.74, 0.62, 0.72, 0.88, 0.64, 0.76, 0.54]; // how deep each fighter's voice is: below 1 is deeper
 const wakeSound = e => { const first = !audio.ctx; audio.wake(!!e); if (first && audio.ctx) announcer.prepare(); };
 for (const name of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) addEventListener(name, wakeSound, true); // phones only count lifting the finger
 wakeSound(); // Browsers that know the game let the music start by itself. Everywhere else it is loaded now and starts with the first touch.
@@ -324,7 +324,7 @@ function showEvent(e) {
     }
     if (e.kind === "pyre") { shake = 9; flash(f.x, -90, 380, look.glow, 24); ring(f.x, 0, 170, look.glow, true); blast(f.x, -60, 130, f.char); for (let i = 0; i < 6; i++) scorch(f.x + (i - 2.5) * 44, 34, f.char, 90); }
   } else if (e.k === "burst") {
-    const c = e.kind === "bolt" ? "#cfe0ff" : "#ffb347", march = f.char === 10; // four bolts in a row are a little smaller each
+    const c = e.kind === "bolt" ? "#cfe0ff" : e.kind === "rift" ? look.glow : "#ffb347", march = f.char === 10; // four bolts in a row are a little smaller each
     play(e.kind === "bolt" ? "thunder" : "boom", e.x);
     shake = Math.max(shake, march ? 11 : 17); flash(e.x, -60, march ? 360 : 520, c, march ? 14 : 22); ring(e.x, 0, 240, c, true); dust(e.x, 18, 8);
     sparks(e.x, -20, 1, 18, 16, c); sparks(e.x, -20, -1, 18, 16, c);
@@ -368,6 +368,7 @@ const IDLE = [
   [10, -6, 24, 88, 64, 104, -28, -56, 38, -8, 122, 0, 48, 26],
   [14, -10, 26, 84, 50, 96, -26, -42, 36, -6, 140, 0, 42, 28],
   [16, -10, 26, 124, 68, 112, -32, -60, 46, -12, 204, 0, 40, 26],
+  [5, 10, -12, 18, 34, 74, -18, -32, 26, -4, 54, 0, 48, 24],
 ];
 const POSE = {
   crouch: [24, -14, 74, 160, 66, 156, 20, -84, 84, -22, 172, 0, 30, 14],
@@ -448,7 +449,7 @@ function targetPose(f, clock, v) {
 }
 
 // How each fighter carries themselves: [pace, how far they shift their weight, how loose their hands are]
-const MANNER = [[0.9, 3.2, 0.8], [0.8, 2.6, 1.3], [0.62, 4.6, 0.8], [1.25, 4.2, 1], [0.9, 3, 0.9], [1.35, 5, 1.8], [1, 3.4, 1], [0.72, 4.4, 0.8], [0.8, 2.4, 0.9], [1.15, 4.4, 1.5], [0.76, 4, 0.9], [1.08, 3.8, 1]];
+const MANNER = [[0.9, 3.2, 0.8], [0.8, 2.6, 1.3], [0.62, 4.6, 0.8], [1.25, 4.2, 1], [0.9, 3, 0.9], [1.35, 5, 1.8], [1, 3.4, 1], [0.72, 4.4, 0.8], [0.8, 2.4, 0.9], [1.15, 4.4, 1.5], [0.76, 4, 0.9], [1.08, 3.8, 1], [0.58, 2.2, 1]];
 
 /*
  * Keeps the feet on the ground. A foot that carries weight stays exactly where it was put while the
@@ -664,6 +665,11 @@ function drawAura(f, v) {
   if (f.char === 1) glow(...blade(74), 26 + 4 * Math.sin(v.clock * 0.2), v.look.glow, 0.4);
   if (f.char === 2) { const [bx, by] = blade(68); glow(bx, by, 46 + 5 * Math.sin(v.clock * 0.12), v.look.glow, 0.32); if (v.clock % 8 === 0) addBit("ember", bx + rand(-16, 16), by, rand(-0.3, 0.3), rand(-1.4, -0.4), 30, 2.4, v.look.glow); }
   if (f.char === 6) for (const other of [false, true]) { const q = blade(43, other); glow(...q, 17 + 3 * Math.sin(v.clock * 0.3), v.look.glow, 0.45); if ((v.clock + (other ? 5 : 0)) % 11 < 2) zigzag(...q, q[0] + rand(-24, 24), q[1] + rand(-24, 24), "#cfe0ff", 1.5); }
+  if (f.char === 12) { // light through the broken sword, and darkness coming off the shoulders
+    const hot = m && m.heavy, beat = 0.5 + 0.5 * Math.sin(v.clock * 0.07); glow(...blade(56), (hot ? 58 : 34) + 6 * beat, v.look.glow, hot ? 0.55 : 0.3); glow(x + (v.joints.chest.x + 6) * f.face, y + v.joints.chest.y, 18 + 4 * beat, v.look.glow, 0.22);
+    if (v.clock % 5 === 0) addBit("dust", x + rand(-24, 24) - 8 * f.face, y - rand(60, 165), rand(-0.5, 0.5) - 0.5 * f.face, rand(-1.1, -0.3), rand(34, 60), rand(10, 20), "#07070b");
+    if (v.clock % 9 === 0) { const a = rand(0, TAU), r = rand(60, 110), cx = x + v.joints.chest.x * f.face, cy = y + v.joints.chest.y; addBit("ember", cx + Math.cos(a) * r, cy + Math.sin(a) * r, -Math.cos(a) * r / 26, -Math.sin(a) * r / 26, 26, 1.8, v.look.glow); } // small lights falling into the hole in his chest
+  }
   if (f.char === 10 || f.char === 11) { // the storm in the axe, and the one shut in the hammer
     const [bx, by] = blade(f.char === 10 ? 62 : 58), hot = m && m.heavy; glow(bx, by, (hot ? 52 : 32) + 4 * Math.sin(v.clock * 0.24), v.look.glow, hot ? 0.6 : 0.4);
     if (v.clock % (hot ? 5 : 26) < 2) zigzag(bx, by, bx + rand(-34, 34), by + rand(-34, 34), v.look.glow, 1.6);
@@ -706,6 +712,16 @@ function zigzag(x0, y0, x1, y1, color, width, wild = 0.16) {
   ctx.lineJoin = ctx.lineCap = "round";
   for (const [w, c, a] of [[width * 5, color, 0.22], [width * 2, color, 0.6], [width * 0.8, "#ffffff", 1]]) { ctx.globalAlpha = a; ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.stroke(); }
   ctx.globalAlpha = 1;
+}
+
+// A round hole with a burning white edge, brighter on the side that turns towards you
+function hole(x, y, r, turn, color, flat = 1) {
+  if (r < 1) return;
+  ctx.save(); ctx.translate(x, y); ctx.scale(1, flat); ctx.rotate(turn);
+  ctx.fillStyle = "#020204"; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+  ctx.globalCompositeOperation = "lighter"; ctx.strokeStyle = color;
+  for (const [w, a, long] of [[r * 0.3 + 3, 0.16, TAU], [r * 0.09 + 2, 0.5, TAU], [r * 0.1 + 2, 0.9, 2.4], [r * 0.05 + 1, 1, 1.4]]) { ctx.globalAlpha = a; ctx.lineWidth = w; ctx.lineCap = "round"; ctx.beginPath(); ctx.arc(0, 0, r, 0, long); ctx.stroke(); }
+  ctx.restore();
 }
 
 // Captain Winter's shield seen flat, for when it flies: drawn once
@@ -754,6 +770,15 @@ function drawShots(s, clock) {
       for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, r = 25 + Math.sin(a * 5 + clock * 0.5) * 3.5; ctx.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r); }
       ctx.closePath(); ctx.fill(); ctx.stroke();
       if (clock % 2 === 0) addBit("ember", p.x, p.y + rand(-16, 16), -p.dir * rand(1, 4), rand(-1, 1), 22, 3, look.glow);
+    } else if (p.kind === "rift") { // a hole in the air, everything near it bending in
+      const D = Sim.RIFT_DELAY, open = slide(p.t / 12), shut = clamp((p.t - D + 7) / 7, 0, 1), after = clamp((p.t - D) / 14, 0, 1), r = 62 * open * (1 - shut * 0.92) + 4;
+      if (after <= 0) {
+        ctx.globalCompositeOperation = "lighter"; glow(p.x, 0, 250 * open, look.glow, 0.26, 0.16); glow(p.x, p.y, r * 2.7, look.glow, 0.5);
+        ctx.strokeStyle = look.glow; ctx.lineCap = "round";
+        for (let i = 0; i < 16; i++) { const k = 1 - (p.t * 0.03 + i * 0.377) % 1, a = i * 2.4 + (1 - k) * 2.6, q = r + 190 * k * open; ctx.globalAlpha = Math.sin(k * Math.PI) * 0.6; ctx.lineWidth = 1 + 2.4 * (1 - k); ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * q, p.y + Math.sin(a) * q * 0.72); ctx.lineTo(p.x + Math.cos(a - 0.2) * (q + 26 * k + 8), p.y + Math.sin(a - 0.2) * (q + 26 * k + 8) * 0.72); ctx.stroke(); }
+        ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; hole(p.x, p.y, r, clock * 0.11 * p.dir, look.glow);
+        if (!paused && clock % 2 === 0) { const a = rand(0, TAU), q = rand(130, 260); addBit("ember", p.x + Math.cos(a) * q, Math.min(-2, p.y + Math.sin(a) * q * 0.6), -Math.cos(a) * q / 20, -Math.sin(a) * q * 0.6 / 20, 19, 2.6, look.glow); }
+      } else { ctx.globalCompositeOperation = "lighter"; glow(p.x, p.y, 260 * (0.6 + after), look.glow, 1 - after); glow(p.x, p.y, 120, "#ffffff", 1 - after); ctx.globalCompositeOperation = "source-over"; }
     } else if (p.kind === "frost") {
       ctx.globalCompositeOperation = "lighter";
       glow(p.x, p.y, 105, "#7fcfff", 0.6);
@@ -1272,6 +1297,7 @@ function stageHand(v, f, spot = v.stand, color = v.look.glow) {
     embers: (n, wide = 60, force = 2) => { for (let i = 0; i < many(n); i++) addBit("ember", x + rand(-wide, wide), y - rand(0, 170), rand(-force, force), rand(-force, -0.3), rand(24, 56), rand(1.5, 4.5), color); },
     smoke: (n, shade, high = 170) => { for (let i = 0; i < many(n); i++) addBit("dust", x + rand(-34, 34), y - rand(0, high), rand(-1.6, 1.6), rand(-1.6, 0), rand(30, 60), rand(16, 34), shade); },
     rocks: n => { for (let i = 0; i < many(n); i++) addBit("ink", x + rand(-60, 60), -2, rand(-10, 10), rand(-15, -4), rand(40, 70), rand(3, 9), i % 2 ? "#2a1c18" : "#4a3228"); },
+    inward: (n, r = 240, up = 100) => { for (let i = 0; i < many(n); i++) { const a = rand(0, TAU), q = rand(0.6, 1) * r; addBit("ember", x + Math.cos(a) * q, Math.min(-2, y - up + Math.sin(a) * q * 0.7), -Math.cos(a) * q / 24, -Math.sin(a) * q * 0.7 / 24, 23, rand(1.6, 3.6), color); } },
     snow: n => { for (let i = 0; i < many(n); i++) addBit("ember", x + rand(-190, 190), -rand(40, 300), rand(-1.4, -0.2), rand(0.6, 2), rand(50, 90), rand(1.2, 3), i % 3 ? "#dff4ff" : "#8fd8ff"); },
     fog: n => { for (let i = 0; i < many(n); i++) addBit("dust", x + rand(-190, 190), -rand(0, 120), rand(-1, 1), rand(-0.4, 0.1), rand(60, 100), rand(26, 50), i % 3 ? "#4b5a1c" : "#1c2410"); },
     hurt: () => { v.pain = 1; v.flash = 5; }, burn: char => { v.burning = 170; v.burnt = char; }, blast: (r, up, char = -1) => blast(x, y - up, r, char, 32),
@@ -1299,6 +1325,8 @@ function painter(f, v, home, color = v.look.glow) {
     // One stroke of a blade, thin at both ends
     cut: (cx, cy, angle, long, k) => { if (k <= 0) return; lit(() => { ctx.save(); ctx.translate(cx, cy); ctx.rotate(angle); for (const [w, c, a] of [[15, color, 0.35], [6, color, 0.7], [2.4, "#ffffff", 1]]) { ctx.globalAlpha = a * k; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(-long / 2, 0); ctx.lineTo(0, -w * k); ctx.lineTo(long / 2, 0); ctx.lineTo(0, w * k); ctx.fill(); } ctx.restore(); }); },
     moon: (mx, my, r, turn, k) => { if (k <= 0) return; lit(() => { glow(mx, my, r * 1.5, color, 0.4 * k); ctx.save(); ctx.translate(mx, my); ctx.rotate(turn); ctx.globalAlpha = k; const m = ctx.createLinearGradient(-r, 0, r, 0); m.addColorStop(0, "#ffffff"); m.addColorStop(0.6, color); m.addColorStop(1, rgba(color, 0)); ctx.fillStyle = m; ctx.beginPath(); ctx.arc(0, 0, r, Math.PI * 0.42, Math.PI * 1.58); ctx.quadraticCurveTo(-r * 1.3, 0, r * Math.cos(Math.PI * 0.42), r * Math.sin(Math.PI * 0.42)); ctx.fill(); ctx.restore(); }); },
+    // A hole in the floor (flat) or in the air. Drawn over whatever goes through it
+    hole: (hx, hy, r, t, flat = 1) => { if (r < 2) return; lit(() => glow(hx, hy, r * 1.9, color, 0.4, flat < 1 ? 0.3 : 1)); hole(hx, hy, r, t * 0.06 * f.face, color, flat); },
     // A black sun: darkness with a burning edge
     sun: (ox, oy, r, c) => { if (r < 2) return; lit(() => { glow(ox, oy, r * 2.4, c, 0.75); for (let i = 0; i < 9; i++) { const a = i * TAU / 9 + clock * 0.02; flame(ctx, ox + Math.cos(a) * r * 0.86, oy + Math.sin(a) * r * 0.86, r * 0.42, { char: f.char, seed: i * 3, time: clock * 1.3, lean: a + Math.PI / 2, alpha: 0.9 }); } }); const k = ctx.createRadialGradient(ox, oy, r * 0.5, ox, oy, r); k.addColorStop(0, "#020403"); k.addColorStop(0.86, "rgba(2,5,4,.96)"); k.addColorStop(1, "rgba(2,5,4,0)"); ctx.fillStyle = k; ctx.beginPath(); ctx.arc(ox, oy, r, 0, TAU); ctx.fill(); lit(() => { ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(ox, oy, r * (0.95 + 0.02 * Math.sin(clock * 0.4)), 0, TAU); ctx.stroke(); }); },
     // A column of fire out of the ground
@@ -1666,7 +1694,7 @@ function pose(slot, char, alt, x, face, turn, size, won, y = 0) {
 }
 
 // Behind the title and the menus two fighters go at each other: a real fight, played by the computer on both sides, without a sound.
-const hero = { list: [3, 7, 4, 0, 10, 11, 8, 9, 5, 1, 6, 2], n: Math.floor(Math.random() * 12), time: 0, fight: null, veil: 1 };
+const hero = { list: [3, 7, 4, 0, 10, 12, 8, 9, 5, 1, 6, 2, 11], n: Math.floor(Math.random() * 13), time: 0, fight: null, veil: 1 };
 const SHOW_TICKS = 960; // 16 seconds, then the next two
 const center = () => (screen === "title" ? 0 : 268); // where on the screen the fight is, counted from the middle: the menu has the left side
 
@@ -1895,7 +1923,7 @@ function onKey(e) {
   }
   if (screen === "select" && $("help").hidden) {
     const now = pick.chars[mySlot()];
-    const across = CHARS.length / 2, row = Math.floor(now / across) * across, left = row + (now + across - 1) % across, right = row + (now + 1) % across, other = (now + across) % CHARS.length;
+    const across = Math.ceil(CHARS.length / 2), row = Math.floor(now / across) * across, wide = Math.min(across, CHARS.length - row), at = now - row, left = row + (at + wide - 1) % wide, right = row + (at + 1) % wide, other = row ? at : Math.min(now + across, CHARS.length - 1);
     const go = { ArrowLeft: left, KeyA: left, ArrowRight: right, KeyD: right, ArrowUp: other, KeyW: other, ArrowDown: other, KeyS: other }[e.code];
     if (pick.turn > 1) return;
     if (go !== undefined) choose(go, false);

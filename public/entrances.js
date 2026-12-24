@@ -145,6 +145,20 @@ const ENTRANCES = [
       a.shield(a.home + (p[1] + (q[1] - p[1]) * u) * a.face, p[2] + (q[2] - p[2]) * u - 34 * Math.sin(u * Math.PI), t * 0.6 * a.face); // off one side of the arena, then off the other
     },
   },
+  { // Void: a hole opens in the floor, everything small falls into it, and then something comes up out of it instead
+    call: 244, card: 150, camera: [[0, 0, -20, 1.6], [70, 0, -20, 1.75], [130, 0, -50, 1.7], [160, 0, -60, 2.05], [192, 0, -50, 1.7], [226, 10, -40, 1.45], [300, 60, -14, 1.6]],
+    keys: [[0, { ...STAND, head: 30, yaw: 40, n: [6, 12], f: [6, 12], w: 12 }, { y: -270 }], [48, { ...STAND, head: 30, yaw: 40, n: [6, 12], f: [6, 12], w: 12 }, { y: -262 }], [124, { ...STAND, head: 30, yaw: 40, n: [6, 12], f: [6, 12], w: 12 }, { y: 26, ease: "line" }], [142, { ...STAND, head: 30, yaw: 40, n: [8, 14], f: [8, 14], w: 14 }, { y: 30, ease: "out" }],
+      [150, { ...STAND, head: -8, yaw: 40, n: [8, 14], f: [8, 14], w: 14 }, { y: 30, ease: "in" }], [170, { ...STAND, head: -12, yaw: 40, n: [40, 60], f: [70, 90], out: 44, w: 60 }, { y: 34 }], [188, { ...STAND, head: -20, lean: -8, yaw: 40, n: [70, 90], f: [80, 100], out: 66, w: 96 }, { y: 40 }],
+      [204, { ...STAND, ...WIDE, lean: -10, head: -6, yaw: 60, n: [150, 180], f: [60, 80], w: 206 }, { y: 30 }], [212, { ...TECH.riftfall.hit, w: 60 }, { y: 0, x: 16, ease: "in" }], [232, { ...TECH.riftfall.past, w: 14 }, { x: 18 }], [262, { ...STAND, yaw: 48, head: 14, n: [-12, 18], f: [20, 50], w: 50, h: 0.95 }, { x: 8 }], [298, GUARD, { x: 0 }]],
+    tint: t => ["#020204", 0.9 * (1 - rising(t, 142, 154))],
+    events: [[2, fx => fx.sound("voidCall", 0.9)], ...Array.from({ length: 24 }, (_, i) => [6 + i * 5, fx => fx.inward(5, 260, 0)]), ...Array.from({ length: 12 }, (_, i) => [40 + i * 8, fx => fx.smoke(2, "#07070b", 90)]), [60, fx => { fx.sound("crunch", 0.4); fx.shake(4); }], [92, fx => fx.sound("voidCall", 1.1)],
+      [149, fx => { fx.sound("wood", 0.5); fx.sound("thump", 1.1); fx.flash(420, 18); fx.shake(7); fx.ring(90, -150); }], ...[168, 176, 184].map(t => [t, fx => fx.inward(16, 220, 110)]), [189, fx => { fx.sound("boom", 0.7); fx.flash(620, 22); fx.ring(210, -100); fx.shake(12); }],
+      [211, fx => { fx.strike(); fx.sound("crunch", 1); fx.shake(26); fx.flash(860, 28); fx.floor(380); fx.floor(220); fx.rocks(26); fx.dust(22, 10); fx.sparks(30, 20); }]],
+    draw(t, a) {
+      if (t < 196) a.hole(a.x, 2, 118 * rising(t, 4, 46) * (1 - rising(t, 172, 196)), t, 0.17);
+      if (during(t, 150, 204)) { const [x, y] = a.tip(56); a.glow(x, y, 90 * rising(t, 150, 188), 0.7); }
+    },
+  },
 ];
 
 // ----- Reading a script, for entrances and for the finishing moves in finishers.js -----

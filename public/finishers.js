@@ -155,6 +155,20 @@ const FINISHERS = [
       if (during(t, 160, 178)) { const k = 1 - rising(t, 160, 178), x = a.home + 140 * a.face; a.glow(x, -110, 300 * k, k); for (let i = 0; i < 5; i++) { const q = i * 1.26 + t; a.bolt(x, -110, x + Math.cos(q) * 190, -110 + Math.sin(q) * 110, 3 * k + 0.6); } }
     },
   },
+  { // Void opens the floor under them. They fall out of the air above it, and in again, and again, until he is waiting with the sword
+    name: "Endless Fall", blow: 192, camera: [[0, 75, -20, 1.65], [40, 100, -30, 1.7], [84, 110, -52, 1.22], [170, 110, -52, 1.22], [190, 120, -44, 1.38], [206, 200, -60, 1.35], [280, 130, -14, 1.5]], foeHide: [[86, 98], [118, 128], [146, 156]],
+    keys: [[0, GUARD], [24, { ...STAND, head: 12, yaw: 30, n: [-12, 18], f: [70, 90], w: 50, ...BACK }], [42, { ...STAND, head: 16, yaw: 50, n: [-14, 14], f: [60, 40], w: 50, h: 0.93 }], [96, { ...STAND, head: 14, yaw: 50, n: [-14, 14], f: [54, 40], w: 50, h: 0.95 }], [150, { ...STAND, head: -4, yaw: 40, n: [-10, 20], f: [24, 60], w: 56, h: 0.96 }], [172, { ...TECH.riser.wind, w: -34 }, { x: 16 }], [187, { ...TECH.riser.wind, w: -44 }, { x: 24 }], [192, { ...TECH.rise.hit, w: 112 }, { x: 40, ease: "in" }], [202, { ...TECH.riser.past, w: 200 }, { x: 44, ease: "out" }], [236, { ...STAND, head: 8, yaw: 40, n: [30, 40], f: [10, 30], w: 60, h: 0.95 }, { x: 40 }], [279, GUARD, { x: 34 }]],
+    foe: [...swaying(46), [56, { ...REEL, n: [130, 160], f: [120, 150] }, { y: -40, ease: "in" }], [84, { ...REEL, n: [160, 178], f: [150, 170], head: -40 }, { y: -270, ease: "in" }], [97, { ...THROWN, turn: 0 }, { y: 440 }], [118, { ...THROWN, turn: -140 }, { y: -230, ease: "in" }], [127, { ...LIMP, turn: -160 }, { y: 440 }], [146, { ...LIMP, turn: -330 }, { y: -230, ease: "in" }], [155, { ...THROWN, turn: -360 }, { y: 560 }], [192, { ...THROWN, turn: -540 }, { x: 4, y: 96, ease: "in" }],
+      [200, { ...REEL, turn: -600 }, { x: 60, y: 190, ease: "out" }], [222, { ...LAID, turn: -810 }, { x: 250, y: 0, ease: "in" }], [230, { ...LAID, turn: -810 }, { x: 280, y: 16, ease: "out" }], [240, { ...LAID, turn: -810 }, { x: 296, ease: "in" }]],
+    foeTint: t => ["#050508", during(t, 46, 192) ? 0.55 * rising(t, 46, 84) : 0],
+    events: [[16, fx => fx.call()], [40, (fx, on) => { on.sound("voidCall", 1); on.shake(8); on.dust(10, 7); on.inward(24, 240, 0); }], ...[54, 64, 74].map(t => [t, (fx, on) => { on.inward(14, 240, 0); on.sound("crunch", 0.35); }]), ...[98, 128, 156].map((t, i) => [t, (fx, on) => { on.sound("whoosh", 1.6 + i * 0.5); on.shake(5); }]), ...[117, 145].map(t => [t, (fx, on) => { on.sound("thump", 0.8); on.floor(200); on.shake(7); }]),
+      [192, (fx, on) => { fx.strike(); on.sound("blade", 1.5); on.sound("boom", 1); on.sparks(70, 0); on.flash(1300, 40); on.ring(260, 0); on.shake(34); on.hurt(); }], falls(222, 16), falls(240, 5)],
+    draw(t, a, b) {
+      const under = 104 * rising(t, 30, 50) * (1 - rising(t, 150, 164)), over = 92 * rising(t, 84, 97) * (1 - rising(t, 164, 180)), x = a.home + 150 * a.face;
+      a.hole(x, 2, under, t, 0.17); a.hole(x, -450, over, -t, 0.2);
+      if (during(t, 172, 206)) { const [bx, by] = a.tip(56); a.glow(bx, by, 110, 0.8); } if (during(t, 191, 208)) a.cut(b.x, -b.up - 80, -1.1, 380, 1 - rising(t, 194, 208));
+    },
+  },
 ];
 const finisherKeys = {};
 // Where the two are at one moment of the winner's finishing move

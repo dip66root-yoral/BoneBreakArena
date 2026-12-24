@@ -590,6 +590,45 @@ export const DESIGNS = [
       { at: "neck", x: -5, y: -4, z: -4, n: 9, step: 6.4, wide: 5.4, color: mat("#d5dfea"), float: 0.7 }, // a white scarf
     ],
   },
+  { // The Empty Crown: a king nobody remembers. Black all through, no face, only a crack with light behind it
+    torso: 57, neck: 17, arm: 30, fore: 30, thigh: 45, shin: 45, sw: 19.5, hw: 8.6, m: 1.02, second: "#e8ecff",
+    skin: mat("#15151c", "leather", 0.42), glow: "#e8ecff", weapon: "shatter",
+    body(c, o, r) {
+      const black = mat("#1b1b24", "metal", 0.36, 0.55), deep = mat("#0e0e14", "leather", 0.5), light = mat("#eef0ff", "glow", 0.3, 0, 1.5);
+      const { leg, arm } = measure(o, r), T = o.torso;
+      kit.boots(c, o, r, deep, deep, 1.5);
+      c.garment(black, (x, y, z) => 2.4 + Math.max(0, x) * 0.14, (x, y, z) => Math.max(Math.abs((leg(x, y, z) - 1.46) * o.shin) - 15, -x - 1)); // long greaves
+      c.garment(black, 3.4, (x, y, z) => Math.max(Math.abs(leg(x, y, z) - 1) * 43 - 5, 3 - x));
+      for (const [q, g] of [[10, 2], [15.5, 1.8], [21, 1.6]]) c.garment(black, g, (x, y, z) => Math.abs(y - q - Math.abs(z) * 0.25) - 2.2); // ribs of plate
+      c.garment(black, 2.4, (x, y, z) => Math.max(T * 0.44 - y + Math.abs(z) * 0.3, y - T * 0.95, Math.abs(z) - o.sw + 4, 7.6 - hyp(y - T * 0.68, z) + (x < 0 ? -20 : 0))); // breastplate with a round hole in it
+      c.garment(light, 3, (x, y, z) => Math.max(Math.abs(hyp(y - T * 0.68, z) - 7.6) - 0.75, 2 - x)); // the ring of light around the hole
+      c.garment(light, 0.7, (x, y, z) => Math.max(Math.abs(z - Math.sin(y * 0.7) * 1.3) - 0.42, T * 0.68 - 26 - y, y - T * 0.68 + 9, 2 - x)); // a crack running down from it
+      c.garment(light, 0.6, (x, y, z) => Math.max(Math.abs(x - 1 - Math.sin(arm(x, y, z) * 21) * 1.1) - 0.45, 1.12 - arm(x, y, z), arm(x, y, z) - 1.8, Math.abs(z) < o.sw ? 9 : -9)); // and along the forearms
+      kit.bracers(c, o, r, black, deep, 1.5, 1.95); kit.belt(c, o, deep, black, 6, 3.2); kit.pauldron(c, o, black, deep, 1.02, 3);
+      const spikes = c.layer(black, 1.2, true);
+      for (const [x, z, h] of [[-2, 3, 17], [-6, 7, 12]]) spikes.add(B.armR, cone([x, T * 0.88 + 7, o.sw + z - 1], [x - 6, T * 0.88 + 9 + h, o.sw + z + 6], 3.2, 0.3)); // shards standing up from the shoulders
+    },
+    head(c) {
+      const mask = mat("#1b1b24", "metal", 0.3, 0.6), s = c.layer(this.skin, 2);
+      s.add(B.head, egg([-1.6, 3, 0], [10.4, 10, 8.4]), { both: false }).add(B.neck, cone([-1.8, -17, 0], [-0.6, -5, 0], 5.6, 5.2), { both: false });
+      const m = c.layer(mask, 1.4);
+      m.add(B.head, egg([1.4, 0.4, 0], [9.6, 11.4, 7.6]), { both: false }).add(B.head, cone([7.6, -6, 0], [6.6, -13.6, 0], 3.4, 0.9), { both: false }); // narrow, and pointed at the chin
+      m.add(B.head, cone([10, 4.6, 0], [4, 6.6, 7], 1.1, 0.7), { melt: 1.4 }); // a hard brow over nothing
+      m.cut((x, y, z) => Math.max(Math.abs(z + Math.sin(y * 0.55) * 1.2 + (y > 2 ? (y - 2) * 0.16 : 0)) - 0.5, 4 - x, -11 - y, y - 9.5), 0.3);
+      m.cut((x, y, z) => Math.max(Math.abs(y - 1.4 - (z + 0.6) * 0.42) - 0.42, 4 - x, z - 5.6, -0.6 - z), 0.3); // it branches once, on one side only
+      c.layer(mat("#eef0ff", "glow", 0.3, 0, 1.9)).add(B.head, egg([1.2, 0.2, 0], [8.8, 10.4, 6.8]), { both: false });
+    },
+    props(add) { // a broken crown that does not touch the head
+      const shard = mat("#22222c", "metal", 0.3, 0.7);
+      for (const [a, h, lean] of [[0.05, 15, 0.1], [0.95, 11, 0.34], [-0.85, 13, 0.3], [1.9, 9, 0.44], [-1.8, 12, 0.4], [2.8, 14, 0.2], [-2.7, 7, 0.5]]) {
+        const x = Math.cos(a) * 9.4 - 1.6, z = Math.sin(a) * 8.6, k = 1 + lean * 0.6; add("head", horn([[x, 13.4, z], [x * k - 0.6, 13.4 + h * 0.5, z * k], [x * k - 2.4, 13.4 + h, z * k]], 2.1, shard, 10));
+      }
+    },
+    cloth: [
+      ...[-9, -3, 3, 9].map((z, i) => ({ at: "neck", x: -8, y: -5, z, n: 13 + (i * 5) % 4, step: 7, wide: 7.4, color: mat(i % 2 ? "#101017" : "#17171f"), float: 0.42, taper: 0.75, side: -1 })), // a cloak torn to ribbons
+      { at: "pelvis", x: 10, y: 3, z: 0, n: 10, step: 7.2, wide: 7, color: mat("#14141b"), side: 1, taper: 0.8 }, { at: "pelvis", x: -9, y: 3, z: 0, n: 11, step: 7.2, wide: 14, color: mat("#101017"), side: -1, taper: 0.6 },
+    ],
+  },
 ];
 function smooth(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0); return Math.min(a, b) - h * h / (4 * k); }
 
@@ -725,7 +764,7 @@ export const WEAPONS = {
   katana: { long: 92 }, ice: { long: 82 }, cane: { long: 88 },
   scythe: { long: 88, carry: true, hold: [-34, 32] }, maul: { long: 80, carry: true, hold: [-24, 34] }, axe: { long: 82, carry: true, hold: [-26, 30] }, glaive: { long: 96, carry: true, hold: [-36, 34], butt: 54 },
   crescents: { long: 58, carry: true, pair: true }, beaters: { long: 52, carry: true, pair: true }, marotte: { long: 68, carry: true },
-  stormaxe: { long: 92, carry: true, hold: [-34, 32] }, thunderhammer: { long: 68, carry: true, off: "towershield" },
+  shatter: { long: 100, carry: true }, stormaxe: { long: 92, carry: true, hold: [-34, 32] }, thunderhammer: { long: 68, carry: true, off: "towershield" },
 };
 export function weaponMesh(kind, material) {
   const g = new THREE.Group(), put = (geo, m, y = 0, r, x = 0, z = 0) => { const k = new THREE.Mesh(dress(geo, m), material); k.position.set(x, y, z); if (r) k.rotation.set(...r); k.castShadow = true; g.add(k); return k; };
@@ -789,6 +828,12 @@ export function weaponMesh(kind, material) {
     for (const s of [-1, 1]) { put(new THREE.CylinderGeometry(s > 0 ? 11.5 : 9.6, s > 0 ? 9.6 : 11.5, 10, 8), dull, 58, turn, s * 13); put(new THREE.TorusGeometry(10.4, 1.2, 6, 8), steel, 58, [0, Math.PI / 2, 0], s * 8.4); put(new THREE.TorusGeometry(11.3, 1.1, 6, 8), steel, 58, [0, Math.PI / 2, 0], s * 17.6); put(new THREE.ConeGeometry(7, 5, 4), dull, 58, [0, 0, -s * Math.PI / 2], s * 20); }
     for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; put(new THREE.BoxGeometry(17, 2.2, 2.2), steel, 58 + Math.cos(a) * 8.6, null, 0, Math.sin(a) * 8.6); }
     put(new THREE.CylinderGeometry(4, 3, 6, 8), steel, 47); put(new THREE.ConeGeometry(2.8, 9, 6), steel, 73);
+  } else if (kind === "shatter") { // Void: a great black sword in five pieces. Nothing holds them together but the light between them
+    const black = mat("#20202a", "metal", 0.28, 0.75), light = mat("#eef0ff", "glow", 0.3, 0, 1.6), wrap = mat("#0e0e14", "leather", 0.6);
+    rod(1.7, 1.9, -24, 8, wrap); put(new THREE.OctahedronGeometry(3.6), black, -26); put(horn([[0, 9, 0], [9, 10, 0], [17, 17, 0]], 2.6, black, 12), black); put(horn([[0, 9, 0], [-8, 8, 0], [-13, 13, 0]], 2.6, black, 12), black);
+    const pieces = [[[-6, 13], [6, 12], [7, 27], [-1, 31], [-7, 26]], [[-7, 30], [-1, 35], [7, 31], [6.4, 46], [-2, 43], [-6, 47]], [[-6, 51], [-2, 47], [7, 50], [8, 60], [1, 66], [-7, 62]], [[-6, 66], [1, 70], [7.6, 64.5], [6, 79], [-1, 77], [-5, 80]], [[-4.6, 84], [-1, 81], [6, 83], [3, 93], [0.4, 103]]];
+    for (const [i, pts] of pieces.entries()) sheet(s => { pts.forEach(([x, y], n) => (n ? s.lineTo(x + (i % 2 ? 0.9 : -0.6), y) : s.moveTo(x + (i % 2 ? 0.9 : -0.6), y))); s.closePath(); }, black, { depth: 1.8, bevel: 1.1 });
+    sheet(s => { for (const [n, [x, y]] of [[-1.6, 12], [1.4, 12], [2.6, 32], [0.4, 48], [2.8, 64], [1, 82], [0.6, 94], [-0.8, 82], [0.4, 64], [-1.8, 48], [0.2, 32]].entries()) n ? s.lineTo(x, y) : s.moveTo(x, y); s.closePath(); }, light, { depth: 0.6, bevel: 0.3 }); // seen through the gaps
   } else if (kind === "towershield") { // Captain Winter's other arm. Its face looks along +x: a long six-sided shield with a gate tower on it
     const field = mat("#23509f", "metal", 0.5, 0.6), steel = mat("#b9c6d6", "metal", 0.34, 0.85), back = mat("#20242e", "metal", 0.6, 0.5);
     const face = (draw, m, x, depth, bevel = 0.6) => { const s = new THREE.Shape(); draw(s); const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1 }); const q = geo.attributes.position; for (let i = 0; i < q.count; i++) q.setZ(i, q.getZ(i) - (q.getX(i) / 25) ** 2 * 4.5); geo.computeVertexNormals(); geo.rotateY(Math.PI / 2); return put(geo, m, 0, null, x); };

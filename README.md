@@ -1,6 +1,6 @@
 # Bonebreak Arena
 
-An original dark martial arts 1v1 fighting game for the browser: twelve 3D fighters, three arenas, online play, and touch controls for phones. Made by Dip.
+An original dark martial arts 1v1 fighting game for the browser: thirteen 3D fighters, three arenas, online play, and touch controls for phones. Made by Dip.
 
 ## Run it
 
@@ -25,7 +25,7 @@ To use another port: `PORT=4000 npm start` (Mac/Linux) or `$env:PORT=4000; npm s
 - **Same Wi-Fi:** find your computer's local address (`ipconfig` on Windows, `ipconfig getifaddr en0` on Mac, `hostname -I` on Linux). Your friend opens `http://THAT-ADDRESS:3000`. Allow Node through the firewall if asked.
 - **On a phone:** open the same address in the phone's browser. It can play against a computer online.
 - **Arenas:** the Blood Moon Temple, the Frozen Bridge and Thunder Peak. After both fighters are taken you choose where to fight. Online the player who made the room chooses, and a rematch stays in the same arena. The health bars and menus take on the colors of the arena. The arena changes nothing in the rules.
-- **Finishing moves:** when the blow that wins the match lands, the loser is left standing, dazed, and the announcer calls “End it!”. The winner has four seconds to press Special (H, or the Special button on a phone) for a scene of their own. Each of the twelve fighters has a different one. Not pressing it is fine too: the loser falls over by themselves.
+- **Finishing moves:** when the blow that wins the match lands, the loser is left standing, dazed, and the announcer calls “End it!”. The winner has four seconds to press Special (H, or the Special button on a phone) for a scene of their own. Each of the thirteen fighters has a different one. Not pressing it is fine too: the loser falls over by themselves.
 - **Again:** after a match, Rematch starts the same fight at once, and Change fighter goes back to the fighters. Online both players have to agree. The score between you stays on screen for as long as you keep playing, and wins in a row are counted from one opponent to the next. Leaving in the middle of a fight loses it.
 - **Over the internet:** put the folder on a host that keeps a Node server running, with `npm install` as the build command and `npm start` as the start command. The game uses the port the host provides.
 
@@ -47,6 +47,7 @@ To feel what a slow connection is like, add `?lag=100` to the address. It delays
 | Suri, Flame Dancer | Burning staff | Rising Pyre: spinning column of fire |
 | Thor, God of Thunder | Storm axe | Wrath of the Sky: lightning marches across the arena |
 | Captain Winter, Keeper of the Gate | Shield and thunder hammer | Homeward Shield: flies out, breaks any fire on the way, and comes back |
+| Void, The Empty Crown | Shattered sword | Event Horizon: a hole in the air that drags the opponent in and then collapses. Blocking holds you back from it |
 
 ## Controls
 
@@ -97,7 +98,7 @@ A stick appears under your left thumb: slide to move, up to jump, down to crouch
 | `public/models/`, `public/arena/` | Finished fighter models and arena pictures, made by `tools/` |
 | `tools/` | Sculpts the fighters and draws the arenas. Only needed to change how they look (see `tools/bake.mjs`) |
 | `public/audio-manager.js` | Plays and mixes the sounds: layered hits, combo pitch, K.O. slow motion, compressor and limiter |
-| `public/announcer.js` | The announcer. Plays the recordings in `public/voice/` (K.O., Perfect, Draw and the lines for Thor and Captain Winter are a computer voice made with Kokoro), and uses the browser's own speech for any line without one (see `HOW-TO.txt` there) |
+| `public/announcer.js` | The announcer. Plays the recordings in `public/voice/` (K.O., Perfect, Draw and the lines for Thor, Captain Winter and Void are a computer voice made with Kokoro), and uses the browser's own speech for any line without one (see `HOW-TO.txt` there) |
 | `public/sounds.js` | Makes every sound effect from numbers, no recordings |
 | `public/music/` | The background music, composed by `tools/music.mjs`. How loud it is: `MUSIC` in `public/audio-manager.js` |
 | `public/game.js` | Keyboard, effects, health bars, menus and online smoothing |
