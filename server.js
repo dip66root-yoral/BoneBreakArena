@@ -3,6 +3,9 @@
  *
  * Players only ever send their button presses. The server runs the real fight and
  * sends the result back 20 times a second, so nobody can fake their health or position.
+ *
+ * Anybody on the internet can send this server anything, so every message is checked, counted and
+ * run inside a safety net (see "Keeping the server safe"): one bad visitor must never stop the game for the others.
  */
 const path = require("path");
 const http = require("http");
@@ -19,15 +22,70 @@ const MAX_ROOMS = 500;
 const PAUSES = 2;               // how often each player may pause an online match
 const PAUSE_MS = 30000;         // the longest one pause lasts, so nobody can hold the other there
 const RESUME_MS = 3000;         // the countdown before the fight goes on
+const MAX_PLAYERS = 700;        // connections at once, all together
+const MAX_PER_ADDRESS = 24;     // connections at once from one internet address. A school or a family shares one
+const MAX_MESSAGES = 200;       // messages a second from one player. A fight needs about 60
+const MAX_WRONG_CODES = 12;     // wrong room codes a minute from one address, so nobody can guess their way into a room
+const MAX_REQUESTS = 1500;      // files a minute for one address. Opening the game takes about 130
 const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no I, O, 0 or 1: easy to misread
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { maxHttpBufferSize: 1e4 });
+const io = new Server(server, {
+  transports: ["websocket"], maxHttpBufferSize: 2000, connectTimeout: 10000,
+  allowRequest: (req, answer) => {
+    const from = req.headers.origin, a = addressOf(req);
+    const ownPage = !from || sameHost(from, req.headers.host); // other websites may not use this server for their pages
+    answer(null, ownPage && io.engine.clientsCount < MAX_PLAYERS && (!a || (players.get(a) || 0) < MAX_PER_ADDRESS));
+  },
+});
 
+// ---- Keeping the server safe -----------------------------------------------
+
+const players = new Map(); // address -> how many connections it has
+const counts = new Map();  // "what address" -> how often in this minute
+setInterval(() => counts.clear(), 60000).unref();
+
+// Render passes the visitor's address on in a header. If it ever stops, everybody would look like one visitor: then nobody is counted.
+const addressOf = req => String(req.headers["cf-connecting-ip"] || (process.env.RENDER ? "" : req.socket.remoteAddress));
+function sameHost(origin, host) { try { return new URL(origin).host === host; } catch { return false; } }
+// Counts one more, and says whether that is still allowed
+function allowed(what, address, most) {
+  if (!address) return true;
+  const key = `${what} ${address}`, n = (counts.get(key) || 0) + 1;
+  if (n === 1 && counts.size > 50000) return false;
+  counts.set(key, n);
+  return n <= most;
+}
+
+io.engine.on("connection", raw => {
+  const a = addressOf(raw.request), n = (players.get(a) || 0) + 1;
+  players.set(a, n);
+  raw.on("close", () => { const left = players.get(a) - 1; if (left > 0) players.set(a, left); else players.delete(a); });
+  if (a && n > MAX_PER_ADDRESS) raw.close(); // many at the same moment
+});
+
+process.on("uncaughtException", e => { if (e.syscall === "listen") throw e; console.error("Went on after an error:", e); });
+process.on("unhandledRejection", e => console.error("Went on after an error:", e));
+server.headersTimeout = 10000; server.requestTimeout = 20000; server.maxHeadersCount = 60; // nobody may hold a request open for long
+
+app.disable("x-powered-by");
+app.use((req, res, next) => {
+  if (!allowed("files", addressOf(req), MAX_REQUESTS)) return res.status(429).set("Retry-After", "60").send("Too many requests. Try again in a minute.");
+  res.set({
+    // The page may only run its own scripts, and no other website may show it inside its own page
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' ws: wss: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()", "Strict-Transport-Security": "max-age=31536000",
+  });
+  next();
+});
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/vendor", express.static(path.join(__dirname, "node_modules/three/build"), { maxAge: "1d" }));
 app.use("/fonts", express.static(path.join(__dirname, "node_modules/@fontsource"), { maxAge: "30d" }));
+
+app.use((req, res) => res.status(404).send("Not found"));
+app.use((e, req, res, next) => { if (res.headersSent) return next(e); res.status(e.status || 500).send("That did not work."); }); // never shows visitors how the server is built
 
 const rooms = new Map(); // code -> room
 let waiting = null;      // the player waiting for a quick match
@@ -122,8 +180,19 @@ function sendPause(room) {
 // ---- Messages from players -------------------------------------------------
 
 io.on("connection", socket => {
+  const address = addressOf(socket.request);
+  let second = 0, sent = 0;
   socket.data.streak = 0;
-  socket.on("quick", () => {
+  socket.on("error", () => socket.disconnect(true));
+  // Every message goes through here: too many, or one that breaks something, costs the sender the connection and nobody else anything
+  const on = (name, run) => socket.on(name, msg => {
+    const now = Math.floor(performance.now() / 1000);
+    if (now !== second) { second = now; sent = 0; }
+    if (++sent > MAX_MESSAGES) return socket.disconnect(true);
+    try { run(msg); } catch (e) { console.error(`Bad "${name}" message:`, e.message); socket.disconnect(true); }
+  });
+
+  on("quick", () => {
     leave(socket);
     if (waiting && waiting.connected) {
       const opponent = waiting;
@@ -138,24 +207,25 @@ io.on("connection", socket => {
     }
   });
 
-  socket.on("create", () => {
+  on("create", () => {
     leave(socket);
     const room = createRoom(true);
     if (!room) return socket.emit("problem", "The server is full. Try again in a minute.");
     join(room, socket);
   });
 
-  socket.on("join", code => {
+  on("join", code => {
     leave(socket);
-    const room = rooms.get(String(code).trim().toUpperCase());
+    const room = typeof code === "string" && code.length < 20 ? rooms.get(code.trim().toUpperCase()) : null;
+    if (!room && !allowed("wrong code", address, MAX_WRONG_CODES)) return socket.emit("problem", "Too many wrong codes. Wait a minute, then try again.");
     if (!room) return socket.emit("problem", "No room has that code. Check it with your friend.");
     if (room.phase !== "waiting") return socket.emit("problem", "That room already has two players.");
     join(room, socket);
   });
 
-  socket.on("leave", () => leave(socket));
+  on("leave", () => leave(socket));
 
-  socket.on("pick", pick => {
+  on("pick", pick => {
     const room = socket.data.room;
     if (!room || room.phase !== "select" || !pick) return;
     const mine = room.picks[socket.data.slot];
@@ -167,7 +237,7 @@ io.on("connection", socket => {
   });
 
   // Comes after both fighters are taken. The first player looks at the arenas, then takes one, and the fight starts.
-  socket.on("arena", msg => {
+  on("arena", msg => {
     const room = socket.data.room;
     if (!room || room.phase !== "arena" || socket.data.slot !== 0 || !msg || !Number.isInteger(msg.n) || !Sim.ARENAS[msg.n]) return;
     room.arena = msg.n;
@@ -175,7 +245,7 @@ io.on("connection", socket => {
     else sendRoom(room);
   });
 
-  socket.on("input", msg => {
+  on("input", msg => {
     const room = socket.data.room;
     if (!room || room.phase !== "fight" || !msg || msg.m !== room.match) return;
     const { f: frame, b: bits } = msg;
@@ -192,7 +262,7 @@ io.on("connection", socket => {
   });
 
   // The fight stands still for both. Only the player who paused can end it early, and it always ends by itself.
-  socket.on("pause", on => {
+  on("pause", on => {
     const room = socket.data.room, slot = socket.data.slot;
     if (!room || room.phase !== "fight") return;
     if (on && !room.pause && room.pauses[slot] > 0) {
@@ -205,7 +275,7 @@ io.on("connection", socket => {
   });
 
   // Both want the same fight again: it starts at once. If one wants another fighter, the other keeps theirs.
-  socket.on("rematch", wish => {
+  on("rematch", wish => {
     const room = socket.data.room;
     if (!room || room.phase !== "over") return;
     room.rematch[socket.data.slot] = wish === "change" ? "change" : "again";
@@ -220,7 +290,7 @@ io.on("connection", socket => {
     sendRoom(room);
   });
 
-  socket.on("lag", reply => { if (typeof reply === "function") reply(); });
+  on("lag", reply => { if (typeof reply === "function") reply(); });
   socket.on("disconnect", () => leave(socket));
 });
 
@@ -254,6 +324,21 @@ function tickRoom(room) {
   if (over) sendRoom(room);
 }
 
+function runRoom(room, now) {
+  if (room.pause) {
+    if (now < room.pause.until) return;
+    room.pause = null;
+    sendPause(room);
+  }
+  tickRoom(room);
+}
+
+function closeBroken(room, e) {
+  console.error("Closed a broken room:", e);
+  rooms.delete(room.code);
+  for (const p of room.players) if (p) { p.data.room = null; p.leave(room.code); p.emit("opponentLeft", { fled: false, streak: p.data.streak }); }
+}
+
 let last = performance.now(), owed = 0;
 setInterval(() => {
   const now = performance.now();
@@ -263,12 +348,7 @@ setInterval(() => {
     owed -= TICK_MS;
     for (const room of rooms.values()) {
       if (room.phase !== "fight") continue;
-      if (room.pause) {
-        if (now < room.pause.until) continue;
-        room.pause = null;
-        sendPause(room);
-      }
-      tickRoom(room);
+      try { runRoom(room, now); } catch (e) { closeBroken(room, e); } // a fight that breaks takes no other fight with it
     }
   }
 }, 5);
