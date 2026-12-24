@@ -112,8 +112,8 @@
       sp: { startup: 14, active: 1, recover: 24, dmg: 165, stun: 34, block: 20, kb: 3, lift: 12, stop: 14, x1: 0, y0: 0, y1: 0, shot: "bolt" },
     },
     {
-      id: "brakka", name: "Brakka", title: "Iron Ox", style: "fist", hw: 40, h: 188, hp: 1180,
-      speed: 4.4, jump: 15.5, power: 1.28, tempo: 1.12, stats: { speed: 2, power: 5, range: 4 },
+      id: "brakka", name: "Brakka", title: "Iron Ox", style: "fist", hw: 40, h: 188, hp: 1100,
+      speed: 4.4, jump: 15.5, power: 1.2, tempo: 1.12, stats: { speed: 2, power: 5, range: 4 },
       arm: "Double axe", special: "Stampede", specialInfo: "Armored charge that shrugs off a hit",
       reach: { l1: 122, l2: 126, low: 120, heavy: 150, launch: 118, airL: 112, airH: 126 },
       sp: { startup: 16, active: 20, recover: 24, dmg: 175, stun: 36, block: 22, kb: 11, lift: 12, stop: 15, x1: 74, y0: 20, y1: 150, dash: 15, ram: true, armor: true },
