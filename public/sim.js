@@ -669,6 +669,7 @@
     const w = s.f[s.winner], loser = s.f[1 - s.winner];
     if (w && w.wins === WINS_NEEDED - 1 && w.hp > 0 && loser.hp <= 0) { // the last blow of the match: down, up again, and at the winner's mercy
       setState(loser, "hit"); loser.launched = true;
+      if (!inAir(loser)) loser.vy = -6; // a blow that leaves them on their feet still knocks them over
       s.phase = "finish"; s.pt = 0;
       return;
     }
@@ -783,6 +784,9 @@
     };
   }
 
-  return { WORLD_W, IN, CHARS, SPECIAL_COST, MAX_METER, MAX_GUARD, INTRO_TICKS, VERSUS_TICKS, ENTRANCE_TICKS, roundCall, entranceOf, KO_SLOW_TICKS, FINISH_WAIT, FINISHER_TICKS, FINISH_MARK, BOLT_DELAY, WINS_NEEDED,
+  // Where a fight can take place. It changes nothing in the rules; the list is here so that the server knows it too.
+  const ARENAS = [{ id: "temple", name: "Blood Moon Temple" }, { id: "bridge", name: "Frozen Bridge" }, { id: "peak", name: "Thunder Peak" }];
+
+  return { WORLD_W, IN, CHARS, ARENAS, SPECIAL_COST, MAX_METER, MAX_GUARD, INTRO_TICKS, VERSUS_TICKS, ENTRANCE_TICKS, roundCall, entranceOf, KO_SLOW_TICKS, FINISH_WAIT, FINISHER_TICKS, FINISH_MARK, BOLT_DELAY, WINS_NEEDED,
            createMatch, clone, step, hurtBoxes, hitBox, shotBox, createAI };
 });

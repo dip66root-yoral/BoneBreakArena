@@ -22,6 +22,8 @@ const get = async url => { const r = await fetch(url); if (!r.ok) throw new Erro
 export const image = async url => { const at = URL.createObjectURL(await (await get(url)).blob()); try { return await new THREE.ImageLoader().loadAsync(at); } finally { URL.revokeObjectURL(at); } };
 const picture = async url => { const t = new THREE.Texture(await image(url)); t.needsUpdate = true; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
 
+export const details = url => get(url).then(r => r.json());
+
 export const isLoaded = char => !!models[char];
 export async function load(char, id) {
   DETAILS ??= get("models/fighters.json").then(r => r.json());
@@ -56,7 +58,8 @@ function restMatrices(o) {
 // ===== Colors and light ===========================================================
 
 // Darker towards the corners of the screen. Every material adds this itself, which costs almost nothing.
-export const shared = { screen: { value: new THREE.Vector2(1280, 720) }, flashAt: { value: V() }, flashColor: { value: new THREE.Color(0, 0, 0) }, fill: { value: 1 }, noise: { value: null } };
+export const shared = { screen: { value: new THREE.Vector2(1280, 720) }, flashAt: { value: V() }, flashColor: { value: new THREE.Color(0, 0, 0) }, fill: { value: 1 }, noise: { value: null },
+  lamp: { value: [V(1, 1, 1), V(1, 1, 1), V(1, 1, 1), V(1, 1, 1)] } }; // how the arena changes the light on a fighter: from the front, from behind, from the side, from all around
 export const options = { lite: false }; // true when there is no graphics chip to use: leaves out the finest detail
 export const VIGNETTE = `uniform vec2 screen; vec3 corners(vec3 c){ vec2 q=(gl_FragCoord.xy/screen-vec2(.5,.48))*vec2(1.,.62); return c*(1.-.8*smoothstep(.2,.66,length(q))); }`;
 
@@ -108,7 +111,7 @@ void main(){
 const FRAGMENT = `
 precision highp sampler3D;
 varying float vBend, vWrinkle, vGround; varying vec4 vTone; varying vec3 vSurf, vRest, vNorm, vEye, vFace; flat varying float vKind; varying mat3 vTurn;
-uniform sampler3D noise; uniform sampler2D faceMap; uniform vec3 second, alt, tint, flashAt, flashColor; uniform float tintAmount, flash, clock, fill, worn; uniform vec2 mood;
+uniform sampler3D noise; uniform sampler2D faceMap; uniform vec3 second, alt, tint, flashAt, flashColor; uniform float tintAmount, flash, clock, fill, worn; uniform vec2 mood; uniform vec3 lamp[4];
 ${VIGNETTE}
 const vec3 KEY=vec3(-.367,.690,.623), COLD=vec3(.935,.32,.16), RIM=vec3(.347,.441,-.828);
 void main(){
@@ -174,25 +177,25 @@ void main(){
   float low=smoothstep(-12.,75.,vGround); ao*=mix(.6,1.,low); // less light gets in near the floor
   float bare=dot(n,KEY), key=max(bare,0.)*mix(ao,1.,.35)*mix(.72,1.,low), cold=max(dot(n,COLD),0.)*ao, back=max(dot(n,RIM),0.);
   // Light goes a little way into skin and comes out red, so the edge of the shadow is soft and warm there
-  vec3 lamp=kind==0?max((bare+vec3(.34,.13,.07))/vec3(1.34,1.13,1.07),0.)*mix(ao,1.,.35)*mix(.72,1.,low):vec3(key);
-  vec3 light=vec3(1.,.80,.62)*lamp*1.3+vec3(.42,.1,.06)*max(-n.y,0.)*(1.-low)*.8+vec3(.30,.42,.85)*cold*.2+vec3(1.,.2,.1)*back*.8+mix(vec3(.035,.016,.014),vec3(.25,.265,.34),n.y*.5+.5)*ao*fill*.62;
+  vec3 reach=kind==0?max((bare+vec3(.34,.13,.07))/vec3(1.34,1.13,1.07),0.)*mix(ao,1.,.35)*mix(.72,1.,low):vec3(key);
+  vec3 light=vec3(1.,.80,.62)*reach*lamp[0]*1.3+vec3(.42,.1,.06)*lamp[1]*max(-n.y,0.)*(1.-low)*.8+vec3(.30,.42,.85)*lamp[2]*cold*.2+vec3(1.,.2,.1)*lamp[1]*back*.8+lamp[3]*mix(vec3(.035,.016,.014),vec3(.25,.265,.34),n.y*.5+.5)*ao*fill*.62;
   vec3 to=flashAt-vEye; float far=length(to); light+=flashColor*(.35+.65*max(dot(n,to/far),0.))/(1.+far*far*.00006);
   vec3 f0=mix(vec3(.04),col,metal), out3=col*(1.-metal)*light;
   // Shine: the lamps, and a dark warm room around them
   float e=2./(a*a+.002); vec3 gloss=vec3(0.);
   float s1=max(dot(n,normalize(KEY+v)),0.), s2=max(dot(n,normalize(RIM+v)),0.), s3=max(dot(n,normalize(COLD+v)),0.);
-  gloss+=vec3(1.,.77,.58)*pow(s1,e)*key*(e+2.)*.11+vec3(1.,.2,.09)*pow(s2,e)*back*(e+2.)*.09+vec3(.21,.35,1.)*pow(s3,e)*cold*(e+2.)*.05;
+  gloss+=vec3(1.,.77,.58)*lamp[0]*pow(s1,e)*key*(e+2.)*.11+vec3(1.,.2,.09)*lamp[1]*pow(s2,e)*back*(e+2.)*.09+vec3(.21,.35,1.)*lamp[2]*pow(s3,e)*cold*(e+2.)*.05;
   float w=mix(26.,2.,sqrt(a)), k=mix(1.,.28,sqrt(a));
-  vec3 room=vec3(.05,.036,.04)+vec3(1.,.72,.5)*pow(max(dot(r,normalize(vec3(-3.,3.5,3.))),0.),w)*1.5*k+vec3(1.,.2,.07)*pow(max(dot(r,normalize(vec3(4.,1.5,-3.))),0.),w)*1.9*k+vec3(.3,.42,1.)*pow(max(dot(r,normalize(vec3(3.,3.,3.))),0.),w)*.5*k;
+  vec3 room=vec3(.05,.036,.04)+vec3(1.,.72,.5)*lamp[0]*pow(max(dot(r,normalize(vec3(-3.,3.5,3.))),0.),w)*1.5*k+vec3(1.,.2,.07)*lamp[1]*pow(max(dot(r,normalize(vec3(4.,1.5,-3.))),0.),w)*1.9*k+vec3(.3,.42,1.)*pow(max(dot(r,normalize(vec3(3.,3.,3.))),0.),w)*.5*k;
   out3+=(gloss+room*ao)*(f0+(1.-f0)*pow(1.-facing,5.)*(1.-a)*.6);
 
   if(kind==7){ // hair shines in a band across the strands
     vec3 along=normalize(vTurn*vec3(0.,1.,0.)); float h1=dot(along,normalize(KEY+v)), h2=dot(along,normalize(RIM+v));
-    out3+=(vec3(1.,.78,.6)*pow(max(1.-h1*h1,0.),36.)*key*.16+vec3(1.,.24,.12)*pow(max(1.-h2*h2,0.),14.)*back*.22)*(.2+col*2.)*(.4+height); }
+    out3+=(vec3(1.,.78,.6)*lamp[0]*pow(max(1.-h1*h1,0.),36.)*key*.16+vec3(1.,.24,.12)*lamp[1]*pow(max(1.-h2*h2,0.),14.)*back*.22)*(.2+col*2.)*(.4+height); }
 
   // Moonlight from behind: red along the top and right, cold along the left
   float lit=pow(1.-facing,3.)*smoothstep(-.55,.35,n.y+abs(n.x)*.6);
-  out3+=lit*mix(vec3(.26,.36,.6),vec3(1.4,.42,.22),smoothstep(-.35,.25,n.x+n.y*.35))*(.16+col*1.7)*mix(ao,1.,.4);
+  out3+=lit*mix(vec3(.26,.36,.6),vec3(1.4,.42,.22)*lamp[1],smoothstep(-.35,.25,n.x+n.y*.35))*(.16+col*1.7)*mix(ao,1.,.4);
   if(kind==0) out3+=col*vec3(.10,.022,.012)*(1.-facing);
   out3+=col*vSurf.z+lava*second*(1.5+.5*sin(clock*2.+vRest.y*.09)); if(kind==5) out3+=col*.16;
   out3=mix(out3,tint*(.5+1.6*pow(1.-facing,2.5))+out3*.35,tintAmount); out3=mix(out3,vec3(1.,.8,.62),flash);

@@ -45,6 +45,7 @@ function createRoom(isPrivate) {
     picks: [{ char: 0, locked: false }, { char: 3, locked: false }],
     rematch: ["", ""], // what each player wants after a match: "again" (same fighters), "change" (choose again), or nothing yet
     wins: [0, 0],      // matches won in this room
+    arena: randomInt(Sim.ARENAS.length), // which arena they fight in; the first player chooses it once both fighters are taken
     match: 0, state: null, inputs: null, events: [],
     pauses: [PAUSES, PAUSES], pause: null, // pause: { by: which player, until: when it ends }
   };
@@ -88,7 +89,7 @@ function sendRoom(room) {
   room.players.forEach((socket, slot) => {
     if (socket) socket.emit("room", {
       code: room.code, isPrivate: room.isPrivate, phase: room.phase, slot,
-      picks: room.picks, rematch: room.rematch, wins: room.wins, streaks: streaks(room),
+      picks: room.picks, rematch: room.rematch, wins: room.wins, streaks: streaks(room), arena: room.arena,
     });
   });
 }
@@ -109,7 +110,7 @@ function startMatch(room, quick = false) {
   room.events = [];
   room.pauses = [PAUSES, PAUSES];
   room.pause = null;
-  io.to(room.code).emit("start", { match: room.match, chars: room.picks.map(p => p.char), quick, wins: room.wins, streaks: streaks(room) });
+  io.to(room.code).emit("start", { match: room.match, chars: room.picks.map(p => p.char), quick, wins: room.wins, streaks: streaks(room), arena: room.arena });
 }
 
 // Tells both players how long the pause still lasts. No time left means the fight goes on.
@@ -161,8 +162,17 @@ io.on("connection", socket => {
     if (mine.locked || !Number.isInteger(pick.char) || !Sim.CHARS[pick.char]) return;
     mine.char = pick.char;
     mine.locked = !!pick.locked;
+    if (room.picks.every(p => p.locked)) room.phase = "arena";
     sendRoom(room);
-    if (room.picks.every(p => p.locked)) startMatch(room);
+  });
+
+  // Comes after both fighters are taken. The first player looks at the arenas, then takes one, and the fight starts.
+  socket.on("arena", msg => {
+    const room = socket.data.room;
+    if (!room || room.phase !== "arena" || socket.data.slot !== 0 || !msg || !Number.isInteger(msg.n) || !Sim.ARENAS[msg.n]) return;
+    room.arena = msg.n;
+    if (msg.go) startMatch(room);
+    else sendRoom(room);
   });
 
   socket.on("input", msg => {
@@ -204,6 +214,7 @@ io.on("connection", socket => {
       room.rematch = ["", ""];
       if (kept.every(Boolean)) return startMatch(room, true);
       room.phase = "select";
+      room.arena = (room.arena + 1) % Sim.ARENAS.length; // somewhere else this time
       room.picks.forEach((p, i) => { p.locked = kept[i]; });
     }
     sendRoom(room);

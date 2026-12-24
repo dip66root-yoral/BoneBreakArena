@@ -859,7 +859,7 @@ function drawFight(s, alpha) {
   const enters = Sim.entranceOf(s);
   for (let i = 0; i < 2; i++) placeFighter(views[i].stand || s.f[i], views[i], alpha);
   const l = lights[lights.length - 1];
-  // The courtyard burns higher from round to round, and when somebody is nearly beaten
+  // The arena burns higher from round to round, and when somebody is nearly beaten
   const low = s.phase === "fight" && s.f.some(f => f.hp < CHARS[f.char].hp * 0.25);
   world3d.heat = lerp(world3d.heat, game.show ? 0.85 : clamp(0.3 + (s.round - 1) * 0.35 + (low ? 0.4 : 0), 0, 1), 0.02);
   world3d.render(cam, clock, { dim, flash: l && { ...l, power: l.life / l.max * l.r / 330 }, shakeX: sx, shakeY: sy });
@@ -996,12 +996,20 @@ function announcing(s) {
   if (s.phase === "finisher") return ["x", clamp(s.pt - FINISHERS[s.f[s.winner].char].blow, 0, 22), s.pt >= FINISHERS[s.f[s.winner].char].blow + 76];
   return [s.phase, Math.max(KO_CALL, Math.min(s.pt, KO_CALL + 8)), s.pt < 118 ? 0 : Math.min(s.pt - 117, 13)];
 }
-// Beaten gold, from top to bottom
-function gold(y, h) { const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, "#ffe9b8"); g.addColorStop(0.35, "#c98f45"); g.addColorStop(0.6, "#7a4a1e"); g.addColorStop(1, "#e2ab62"); return g; }
+// The health bars are made of what the arena is made of: gold and fire, ice, or storm-dark iron.
+// frame: metal from top to bottom. bar: from the full end to the empty end. moon: the clock. A nearly empty bar is red everywhere.
+const HUD = {
+  temple: { frame: ["#ffe9b8", "#c98f45", "#7a4a1e", "#e2ab62"], bar: ["#ffb04a", "#ee4a24", "#a3140f"], lost: "#fff0cc", ink: "#120809", moon: ["#c8351f", "#5c100c", "#1c0606"], won: "#ff4a26", full: "#ffe0a0", empty: "#8a6a42" },
+  bridge: { frame: ["#f6fcff", "#8db3ca", "#3b5c74", "#bfe0f0"], bar: ["#c4f3ff", "#3aa6e4", "#124a8c"], lost: "#ffffff", ink: "#060c14", moon: ["#5f9cc4", "#1f4a6c", "#081522"], won: "#6fd2ff", full: "#e2f6ff", empty: "#56758a" },
+  peak: { frame: ["#efeaff", "#8a84b2", "#413d62", "#b8b2de"], bar: ["#e2d8ff", "#7b68ee", "#35259c"], lost: "#fff6d8", ink: "#0a0814", moon: ["#6b5cc6", "#2d2566", "#0c0920"], won: "#a996ff", full: "#ece6ff", empty: "#625d86" },
+};
+let skin = HUD.temple;
+function gold(y, h) { const g = ctx.createLinearGradient(0, y, 0, y + h); [0, 0.35, 0.6, 1].forEach((at, i) => g.addColorStop(at, skin.frame[i])); return g; }
 function shape(points) { ctx.beginPath(); for (const [x, y] of points) ctx.lineTo(x, y); ctx.closePath(); }
 const FIRE_ICON = new Path2D("M17 2c1 6 8 9 8 17a9 9 0 0 1-18 1c0-4 2-6 3-9 1.5 1 2 2.5 2 4 3-3 5-7 5-13zm-1 16c-1 3-3 4-3 6.5a3.2 3.2 0 0 0 6.4 0C19.4 22 17 21 16 18z");
 
 function paintHud(s, official) {
+  skin = HUD[ARENAS[game.arena || 0].id];
   const big = thumbs.on ? 1.3 : 1; // small words are larger on a phone
   ctx.textBaseline = "alphabetic"; ctx.lineJoin = "round";
   const shadeTop = ctx.createLinearGradient(0, 0, 0, 170); shadeTop.addColorStop(0, "rgba(5,3,5,.85)"); shadeTop.addColorStop(1, "rgba(5,3,5,0)"); ctx.fillStyle = shadeTop; ctx.fillRect(0, 0, W, 170);
@@ -1015,13 +1023,13 @@ function paintHud(s, official) {
     // Health, full side towards the clock
     const x = 104, y = 24, w = mid - 178, h = 34, slant = 16, right = x + w;
     shape([[x - 20, y - 6], [right + 2, y - 6], [right + slant + 11, y + h / 2 + 2], [right + slant + 2, y + h + 6], [x - 20, y + h + 6]]); ctx.fillStyle = gold(y - 6, h + 12); ctx.fill();
-    shape([[x - 20, y - 2], [right, y - 2], [right + slant + 5, y + h / 2 + 2], [right + slant - 1, y + h + 2], [x - 20, y + h + 2]]); ctx.fillStyle = "#120809"; ctx.fill();
+    shape([[x - 20, y - 2], [right, y - 2], [right + slant + 5, y + h / 2 + 2], [right + slant - 1, y + h + 2], [x - 20, y + h + 2]]); ctx.fillStyle = skin.ink; ctx.fill();
     const bar = (from, to, fill) => { if (to <= from) return; const l = x + w * (1 - to), r = x + w * (1 - from); shape([[l, y], [r, y], [r + slant, y + h], [l + slant, y + h]]); ctx.fillStyle = fill; ctx.fill(); };
     ctx.save(); shape([[x, y], [right, y], [right + slant, y + h], [x, y + h]]); ctx.clip();
-    bar(0, hudLag[i], "#fff0cc");
-    const g = ctx.createLinearGradient(x, 0, right, 0); if (low) { g.addColorStop(0, "#ff5a2c"); g.addColorStop(1, "#ff2a18"); } else { g.addColorStop(0, "#ffb04a"); g.addColorStop(0.45, "#ee4a24"); g.addColorStop(1, "#a3140f"); }
+    bar(0, hudLag[i], skin.lost);
+    const g = ctx.createLinearGradient(x, 0, right, 0); if (low) { g.addColorStop(0, "#ff5a2c"); g.addColorStop(1, "#ff2a18"); } else { [0, 0.45, 1].forEach((at, n) => g.addColorStop(at, skin.bar[n])); }
     bar(0, hp + (hp >= 1 ? 0.05 : 0), g);
-    const sheen = ctx.createLinearGradient(0, y, 0, y + h); sheen.addColorStop(0, "rgba(255,255,255,.42)"); sheen.addColorStop(0.4, "rgba(255,255,255,.05)"); sheen.addColorStop(0.5, "rgba(0,0,0,0)"); sheen.addColorStop(1, "rgba(30,0,0,.5)"); bar(0, hp + (hp >= 1 ? 0.05 : 0), sheen);
+    const sheen = ctx.createLinearGradient(0, y, 0, y + h); sheen.addColorStop(0, "rgba(255,255,255,.42)"); sheen.addColorStop(0.4, "rgba(255,255,255,.05)"); sheen.addColorStop(0.5, "rgba(0,0,0,0)"); sheen.addColorStop(1, "rgba(10,0,8,.5)"); bar(0, hp + (hp >= 1 ? 0.05 : 0), sheen);
     ctx.fillStyle = "rgba(20,5,5,.55)"; for (let k = 1; k < 4; k++) { const q = x + w * k / 4; shape([[q, y], [q + 2, y], [q + slant + 2, y + h], [q + slant, y + h]]); ctx.fill(); }
     ctx.restore();
 
@@ -1030,27 +1038,27 @@ function paintHud(s, official) {
     for (let k = 0; k < 2; k++) {
       const mw = 118, mh = 13, sl = 6, mx = 126 + k * (mw + 10) + jig, my = 72, full = clamp(f.meter / Sim.SPECIAL_COST - k, 0, 1);
       const cell = (u, o = 0) => shape([[mx - o, my - o], [mx + mw * u + o, my - o], [mx + mw * u + sl + o, my + mh + o], [mx + sl - o, my + mh + o]]);
-      cell(1, 2); ctx.fillStyle = full === 1 ? "#ffe0a0" : "#8a6a42"; ctx.fill(); cell(1); ctx.fillStyle = v.nometer > 0 ? "#7a1410" : "#120809"; ctx.fill();
+      cell(1, 2); ctx.fillStyle = full === 1 ? skin.full : skin.empty; ctx.fill(); cell(1); ctx.fillStyle = v.nometer > 0 ? "#7a1410" : skin.ink; ctx.fill();
       if (full > 0) { const g = ctx.createLinearGradient(0, my, 0, my + mh); g.addColorStop(0, full === 1 ? "#ffffff" : v.look.glow); g.addColorStop(full === 1 ? 0.45 : 0.3, v.look.glow); g.addColorStop(1, v.look.card); ctx.save(); if (full === 1) { ctx.shadowColor = v.look.glow; ctx.shadowBlur = 18 * hudCanvas.width / W; } else ctx.globalAlpha = 0.75; cell(full); ctx.fillStyle = g; ctx.fill(); ctx.restore(); }
     }
     // Guard appears once it has been worn down
-    if (f.guard < Sim.MAX_GUARD) { ctx.fillStyle = "#120809"; ctx.fillRect(mid - 240, 73, 170, 10); ctx.fillStyle = f.guard < 35 ? "#ff9a4a" : "#e4d6c2"; ctx.fillRect(mid - 70 - 168 * f.guard / 100, 75, 168 * f.guard / 100, 6); }
+    if (f.guard < Sim.MAX_GUARD) { ctx.fillStyle = skin.ink; ctx.fillRect(mid - 240, 73, 170, 10); ctx.fillStyle = f.guard < 35 ? "#ff9a4a" : "#e4d6c2"; ctx.fillRect(mid - 70 - 168 * f.guard / 100, 75, 168 * f.guard / 100, 6); }
 
     // Portrait: a cut stone in a gold frame
     const px = 18, py = 12, ps = 92, cutted = o => shape([[px + 16 - o * 0.6, py - o], [px + ps + o, py - o], [px + ps + o, py + ps - 16 + o * 0.6], [px + ps - 16 + o * 0.6, py + ps + o], [px - o, py + ps + o], [px - o, py + 16 - o * 0.6]]);
-    cutted(6); ctx.fillStyle = low && clock % 30 < 15 ? "#ff4a2c" : gold(py - 6, ps + 12); ctx.fill(); cutted(2); ctx.fillStyle = "#120809"; ctx.fill();
-    ctx.save(); cutted(0); ctx.clip(); const back = ctx.createLinearGradient(0, py, 0, py + ps); back.addColorStop(0, v.look.card); back.addColorStop(1, "#120809"); ctx.globalAlpha = 0.6; ctx.fillStyle = back; ctx.fillRect(px, py, ps, ps); ctx.globalAlpha = 1;
+    cutted(6); ctx.fillStyle = low && clock % 30 < 15 ? "#ff4a2c" : gold(py - 6, ps + 12); ctx.fill(); cutted(2); ctx.fillStyle = skin.ink; ctx.fill();
+    ctx.save(); cutted(0); ctx.clip(); const back = ctx.createLinearGradient(0, py, 0, py + ps); back.addColorStop(0, v.look.card); back.addColorStop(1, skin.ink); ctx.globalAlpha = 0.6; ctx.fillStyle = back; ctx.fillRect(px, py, ps, ps); ctx.globalAlpha = 1;
     if (faces[f.char].complete && faces[f.char].naturalWidth) ctx.drawImage(faces[f.char], px, py, ps, ps);
     if (v.flash > 0) { ctx.fillStyle = "rgba(220,40,20,.55)"; ctx.fillRect(px, py, ps, ps); }
     ctx.restore();
     // How hot the hands are: full means fire can be thrown
     const bx = 36, by = 118, hot = clamp(1 - f.heat / c.fire.cool, 0, 1), ready = hot >= 1, r = 21;
-    ctx.beginPath(); ctx.arc(bx, by, r + 4, 0, TAU); ctx.fillStyle = v.cold > 0 ? "#ff3a20" : gold(by - r, r * 2); ctx.fill(); ctx.beginPath(); ctx.arc(bx, by, r + 1, 0, TAU); ctx.fillStyle = "#120809"; ctx.fill();
+    ctx.beginPath(); ctx.arc(bx, by, r + 4, 0, TAU); ctx.fillStyle = v.cold > 0 ? "#ff3a20" : gold(by - r, r * 2); ctx.fill(); ctx.beginPath(); ctx.arc(bx, by, r + 1, 0, TAU); ctx.fillStyle = skin.ink; ctx.fill();
     ctx.beginPath(); ctx.moveTo(bx, by); ctx.arc(bx, by, r, -Math.PI / 2, -Math.PI / 2 + TAU * hot); ctx.closePath(); ctx.fillStyle = own; ctx.globalAlpha = ready ? 0.9 : 0.4; ctx.fill(); ctx.globalAlpha = 1;
     ctx.save(); ctx.translate(bx - 16, by - 17); ctx.fillStyle = ready ? "#fff8e8" : "#8f7d6b"; ctx.fill(FIRE_ICON); ctx.restore();
 
-    // Rounds won: small red moons
-    for (let k = 0; k < Sim.WINS_NEEDED; k++) { const mx = mid - 84 - k * 30, my = 105; ctx.beginPath(); ctx.arc(mx, my, 11, 0, TAU); ctx.fillStyle = gold(my - 11, 22); ctx.fill(); ctx.beginPath(); ctx.arc(mx, my, 8, 0, TAU); ctx.fillStyle = k < f.wins ? "#ff4a26" : "#120809"; ctx.fill(); if (k < f.wins) { ctx.globalCompositeOperation = "lighter"; glow(mx, my, 28, "#ff5a30", 0.8); ctx.globalCompositeOperation = "source-over"; } }
+    // Rounds won: small moons
+    for (let k = 0; k < Sim.WINS_NEEDED; k++) { const mx = mid - 84 - k * 30, my = 105; ctx.beginPath(); ctx.arc(mx, my, 11, 0, TAU); ctx.fillStyle = gold(my - 11, 22); ctx.fill(); ctx.beginPath(); ctx.arc(mx, my, 8, 0, TAU); ctx.fillStyle = k < f.wins ? skin.won : skin.ink; ctx.fill(); if (k < f.wins) { ctx.globalCompositeOperation = "lighter"; glow(mx, my, 28, skin.won, 0.8); ctx.globalCompositeOperation = "source-over"; } }
     ctx.restore();
 
     ctx.textAlign = i ? "right" : "left"; const tx = i ? W - 126 - EDGE : 126 + EDGE;
@@ -1070,10 +1078,10 @@ function paintHud(s, official) {
       ctx.globalAlpha = 1;
     }
   }
-  // The clock is the blood moon
+  // The clock is the moon of the arena, and red in the last ten seconds
   const left = Math.max(0, Math.ceil(official.time / 60)), late = left <= 10;
   ctx.beginPath(); ctx.arc(W / 2, 54, 51, 0, TAU); ctx.fillStyle = gold(3, 102); ctx.fill();
-  const moon = ctx.createRadialGradient(W / 2 - 14, 38, 6, W / 2, 54, 48); moon.addColorStop(0, late ? "#ff6a3c" : "#c8351f"); moon.addColorStop(0.7, late ? "#c01a10" : "#5c100c"); moon.addColorStop(1, "#1c0606"); ctx.beginPath(); ctx.arc(W / 2, 54, 46, 0, TAU); ctx.fillStyle = moon; ctx.fill();
+  const moon = ctx.createRadialGradient(W / 2 - 14, 38, 6, W / 2, 54, 48); moon.addColorStop(0, late ? "#ff6a3c" : skin.moon[0]); moon.addColorStop(0.7, late ? "#c01a10" : skin.moon[1]); moon.addColorStop(1, late ? "#1c0606" : skin.moon[2]); ctx.beginPath(); ctx.arc(W / 2, 54, 46, 0, TAU); ctx.fillStyle = moon; ctx.fill();
   ctx.save(); ctx.shadowColor = "#000"; ctx.shadowBlur = 10; ctx.textAlign = "center"; ctx.fillStyle = "#fff6e6"; ctx.font = `700 66px ${DISPLAY}`; ctx.fillText(left, W / 2, 76); ctx.restore();
   if (game.mode === "online") {
     ctx.textAlign = "center"; ctx.font = `500 ${16 * big}px ${BODY}`; ctx.fillStyle = net.ping > 150 ? "#ffb06a" : "#d3c6b5"; ctx.fillText(`${Math.round(net.ping)} ms`, W / 2, thumbs.on ? 210 : 172);
@@ -1123,6 +1131,7 @@ let game = null;   // the running fight, or null
 let paused = false;
 
 function newFight(mode, chars, extra = {}) {
+  if (extra.arena !== undefined) goTo(extra.arena);
   clearEffects();
   hideBodies();
   views = chars.map((c, i) => makeView(c, i, i === 1 && chars[0] === c));
@@ -1411,14 +1420,15 @@ function onRoom(room) {
   net.room = room;
   if (room.phase === "waiting") showWait("Your room is ready", room.code, "Send this code to your friend. The fight starts when they join.");
   else if (room.phase === "select") { if (!before || before.phase !== "select") openSelect("online"); else drawCards(); }
+  else if (room.phase === "arena") { pick.mode = "online"; if (screen !== "place") openPlaces(); else drawPlaces(); }
   else if (room.phase === "over" && screen === "result") showSeries();
 }
 
-async function onStart({ match, chars, quick, wins, streaks }) {
-  try { await loadFighters(chars); } catch { return quit(); }
+async function onStart({ match, chars, quick, wins, streaks, arena = 0 }) {
+  try { await loadFighters(chars, arena); } catch { return quit(); }
   if (!net.room) return;
   const me = net.room.slot;
-  newFight("online", chars, { me, match, quick, wins, streaks, auth: null, log: new Map(), theirs: 0, speed: 1, ahead: 3, stalled: false, hold: null, pauses: 2, label: me ? ["", "You"] : ["You", ""] });
+  newFight("online", chars, { arena, me, match, quick, wins, streaks, auth: null, log: new Map(), theirs: 0, speed: 1, ahead: 3, stalled: false, hold: null, pauses: 2, label: me ? ["", "You"] : ["You", ""] });
   show(null);
 }
 
@@ -1498,7 +1508,7 @@ function onSnapshot(msg) {
 
 // ===== 14. Screens ==========================================================
 
-const SCREENS = ["gate", "title", "menu", "room", "wait", "select", "result", "pause"];
+const SCREENS = ["gate", "title", "menu", "room", "wait", "select", "place", "result", "pause"];
 let screen = "gate", level = 1;
 
 function show(name) {
@@ -1527,10 +1537,12 @@ function showWait(title, code, text) {
 }
 
 // ----- Fighter select -----
-const pick = { mode: "ai", chars: [0, 3], turn: 0, locked: [false, false], shown: [null, null] };
+const ARENAS = Sim.ARENAS, goTo = n => world3d.go(ARENAS[n].id);
+const pick = { mode: "ai", arena: 0, chars: [0, 3], turn: 0, locked: [false, false], shown: [null, null] };
 
 // Makes sure these fighters have been sculpted, showing a note if it takes a moment.
-async function loadFighters(chars) {
+async function loadFighters(chars, arena) {
+  await Promise.race([goTo(arena), new Promise(ok => setTimeout(ok, 4000))]); // the arena is only a picture, so a fight does not wait for it for long
   if (chars.every(c => world3d.has(c))) return;
   $("loading").hidden = false; $("loading").textContent = "Preparing the fighters";
   try { await Promise.all(chars.map(c => world3d.ready(c))); }
@@ -1543,6 +1555,44 @@ function openSelect(mode) {
   clearEffects(); hideBodies(); dim = bars = 0;
   show("select"); drawCards();
 }
+
+// ----- Arena select: comes after both fighters are taken -----
+// Online the player who made the room chooses, and the other one watches.
+const mayPlace = () => pick.mode !== "online" || net.room.slot === 0;
+function openPlaces() {
+  if (pick.mode === "online") pick.chars = net.room.picks.map(p => p.char); else pick.arena = (pick.arena + 1) % ARENAS.length; // offers another one every time
+  pick.locked = [true, true]; pick.going = false; for (const c of pick.chars) world3d.hurry(c);
+  show("place"); drawPlaces();
+}
+function drawPlaces() {
+  if (screen !== "place") return;
+  const online = pick.mode === "online", mine = mayPlace(); if (online) pick.arena = net.room.arena;
+  $("placeTitle").textContent = mine ? "Choose your arena" : "Your opponent is choosing the arena";
+  $("placeBack").querySelector("span").textContent = online ? "Leave" : "Back";
+  $("placeGo").textContent = "Fight here"; $("placeGo").hidden = !mine;
+  [...$("places").children].forEach((el, i) => { el.classList.toggle("on", i === pick.arena); el.setAttribute("aria-pressed", i === pick.arena); el.disabled = !mine; });
+  goTo(pick.arena);
+}
+function setPlace(n) {
+  if (screen !== "place" || !mayPlace() || pick.going || n === pick.arena) return;
+  audio.play("tick"); pick.arena = n; if (pick.mode === "online") { net.room.arena = n; send("arena", { n }); }
+  drawPlaces();
+}
+async function takePlace() {
+  if (screen !== "place" || !mayPlace() || pick.going) return;
+  pick.going = true; audio.confirm();
+  if (pick.mode === "online") return send("arena", { n: pick.arena, go: true });
+  const ai = pick.mode === "ai", chars = pick.chars.slice();
+  try { await loadFighters(chars, pick.arena); } catch { pick.going = false; return; }
+  if (screen !== "place") return;
+  newFight(pick.mode, chars, { arena: pick.arena, ai: ai ? [null, Sim.createAI(level)] : null, label: ai ? ["You", "Computer"] : ["Player 1", "Player 2"] });
+  show(null);
+}
+ARENAS.forEach((a, i) => {
+  const el = document.createElement("button"); el.className = "place";
+  el.innerHTML = `<img src="arena/cards/${a.id}.webp" alt="" draggable="false"><span>${a.name}</span>`;
+  el.addEventListener("click", () => (i === pick.arena ? takePlace() : setPlace(i))); $("places").append(el);
+});
 
 // On a phone nothing hovers, so the first tap shows a fighter and the button below the cards takes them
 const mySlot = () => (pick.mode === "online" ? net.room.slot : pick.turn);
@@ -1559,14 +1609,7 @@ async function choose(char, lock) {
     if (lock) {
       audio.confirm(); speakAnnouncer(`${CHARS[char].name}!`, { sting: true });
       pick.turn++;
-      if (pick.turn === 2) {
-        const ai = pick.mode === "ai", chars = pick.chars.slice();
-        drawCards();
-        try { await loadFighters(chars); } catch { pick.turn = 1; return drawCards(); }
-        if (screen !== "select") return;
-        newFight(pick.mode, chars, { ai: ai ? [null, Sim.createAI(level)] : null, label: ai ? ["You", "Computer"] : ["Player 1", "Player 2"] });
-        return show(null);
-      }
+      if (pick.turn === 2) return openPlaces();
     }
   }
   drawCards();
@@ -1575,7 +1618,8 @@ async function choose(char, lock) {
 function drawCards() {
   if (screen !== "select") return;
   const online = pick.mode === "online", slot = mySlot();
-  if (online) pick.chars = net.room.picks.map(p => p.char);
+  if (online) { pick.chars = net.room.picks.map(p => p.char); }
+  goTo(0);
   pick.locked = online ? net.room.picks.map(p => p.locked) : [pick.turn > 0, pick.turn > 1];
   $("selectTitle").textContent = online ? (pick.locked[slot] ? "Waiting for your opponent" : "Choose your fighter")
     : pick.mode === "ai" ? (pick.turn ? "Choose your opponent" : "Choose your fighter") : `Player ${Math.min(2, pick.turn + 1)}, choose your fighter`;
@@ -1607,7 +1651,7 @@ CHARS.forEach((c, i) => {
   $("cards").append(el);
 });
 
-// Shows a fighter standing in the courtyard, for the menus.
+// Shows a fighter standing in the arena, for the menus.
 function pose(slot, char, alt, x, face, turn, size, won, y = 0) {
   let v = pick.shown[slot];
   if (!v || v.char !== char || v.alt !== alt) {
@@ -1638,6 +1682,7 @@ function nextShow() {
 function inShow(fight, run) { const real = game; game = fight; audio.quiet = true; try { run(); } finally { game = real; audio.quiet = false; } }
 
 function tickShow() {
+  goTo(0); // behind the menus it is always the temple
   const over = ++hero.time > SHOW_TICKS || hero.fight && hero.fight.s.phase !== "fight" && hero.fight.s.pt > 150;
   hero.veil = clamp(hero.veil + (over || !hero.fight ? 0.06 : -0.03), 0, 1);
   if (!hero.fight || over && hero.veil >= 1) nextShow();
@@ -1658,7 +1703,7 @@ function tickShow() {
 
 function updateMenus() {
   if (screen === "gate") return watchGate();
-  if (screen !== "select") return tickShow();
+  if (screen !== "select" && screen !== "place") return tickShow();
   hero.fight = null; hideBodies(); updateEffects();
   cam.x = 800; cam.y = 0; cam.z = 1.12; world3d.heat = lerp(world3d.heat, 1, 0.03);
   const [a, b] = pick.chars, big = c => (c === 2 || c === 7 ? 1.75 : 1.95), aside = 330 + (OX - EDGE) * 0.55;
@@ -1675,6 +1720,7 @@ function logoFire() {
 }
 function drawMenus(alpha) {
   if (screen === "gate") return;
+  if (screen === "place") { world3d.render(cam, clock, { dim: 0.12, fill: 1.1 }); ctx.save(); world(); drawBits(); ctx.restore(); return; }
   if (screen === "select") {
     world3d.render(cam, clock, { dim: 0.4, fill: 1.15 }); ctx.save(); world(); drawBits(); ctx.restore();
     if (pick.mode === "online" || pick.turn >= 1) drawVs(W / 2, 250 + OY, 1, 130);
@@ -1738,6 +1784,8 @@ const ACTIONS = {
   menu() { backToMenu(""); },
   ai() { openSelect("ai"); },
   local() { openSelect("local"); },
+  placeGo() { takePlace(); },
+  placeBack() { if (pick.mode === "online") quit(); else if (!pick.going) openSelect(pick.mode); },
   lock() { if (pick.turn < 2) choose(pick.chars[mySlot()], true); },
   enter,
   help() { $("help").hidden = false; },
@@ -1754,7 +1802,7 @@ const ACTIONS = {
   quit,
   rematch() {
     if (game.mode === "online") return askAgain("again");
-    newFight(game.mode, game.s.f.map(f => f.char), { quick: true, ai: game.ai && [null, Sim.createAI(level)], label: game.label });
+    newFight(game.mode, game.s.f.map(f => f.char), { arena: game.arena, quick: true, ai: game.ai && [null, Sim.createAI(level)], label: game.label });
     show(null);
   },
   change() { if (game.mode === "online") askAgain("change"); else openSelect(game.mode); },
@@ -1831,12 +1879,19 @@ function onKey(e) {
     if (!$("help").hidden) return ACTIONS.closeHelp();
     if (screen === null) ACTIONS.pause();
     else if (screen === "pause") ACTIONS.resume();
+    else if (screen === "place") ACTIONS.placeBack();
     else if (screen === "wait" || screen === "select" || screen === "room") quit();
     return;
   }
   if (["menu", "result", "pause"].includes(screen) && ["ArrowUp", "ArrowDown", "KeyW", "KeyS"].includes(e.code) && $("help").hidden) {
     const list = [...$(screen).querySelectorAll("button")].filter(b => !b.disabled && b.offsetWidth), i = list.indexOf(document.activeElement), d = e.code === "ArrowUp" || e.code === "KeyW" ? -1 : 1;
     list[(i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length)].focus();
+  }
+  if (screen === "place" && $("help").hidden && !e.repeat) {
+    const step = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[e.code];
+    if (step) setPlace((pick.arena + step + ARENAS.length) % ARENAS.length);
+    else if (["Enter", "KeyF", "KeyK"].includes(e.code)) { e.preventDefault(); takePlace(); }
+    return;
   }
   if (screen === "select" && $("help").hidden) {
     const now = pick.chars[mySlot()];
@@ -1852,7 +1907,7 @@ function onKey(e) {
 
 function tick() {
   clock++;
-  readStart(); updatePause(); if (clock % 8 === 0) { watchSound(); showFull(); }
+  readStart(); updatePause(); if (clock % 8 === 0) { watchSound(); showFull(); if ($("stage").dataset.place !== world3d.where) $("stage").dataset.place = world3d.where; }
   const frozen = game && (game.hold || paused && game.mode !== "online"), fighting = !!game && screen === null;
   audio.setMood(document.hidden ? "away" : fighting && !frozen ? "fight" : "menu");
   if ($("pauseButton").hidden === (fighting && !frozen)) $("pauseButton").hidden = !(fighting && !frozen);
@@ -1904,6 +1959,8 @@ function setGraphics(mode) {
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-graphics]"); if (b) setGraphics(b.dataset.graphics); });
 setGraphics(world3d.mode); setSound(true);
+world3d.calm = calm;
+world3d.onStrike = () => { if (game && !paused && screen === null) audio.play("thunder", { volume: 0.32, rate: 0.75, delay: 0.5 }); }; // far away
 world3d.onLost = lost => { $("loading").textContent = "Restarting the graphics"; $("loading").hidden = !lost; };
 
 world3d.onProgress = p => { $("progress").style.width = `${p * 100}%`; if (p >= 1) $("progress").hidden = true; };

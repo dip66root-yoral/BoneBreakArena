@@ -10,10 +10,17 @@
   --gold: #d9a860;
   --blood: #b8241c;
   --ember: #ff8a4a;
+  --warm: #ffc98a;
+  --night: 8 4 6;
+  --act: linear-gradient(100deg, #8d1712, #d63a24 55%, #ff8a3c);
   --display: "Grenze Gotisch", Georgia, serif;
   --body: "Saira Semi Condensed", "Segoe UI", sans-serif;
   --blade: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%); /* the slanted cut every plate in the game shares */
 }
+
+/* The pause menu, the help and the buttons take on the colors of the arena */
+#stage[data-place="bridge"] { --ember: #7fd0ff; --warm: #b4e0fa; --night: 5 10 18; --act: linear-gradient(100deg, #12386a, #2673b0 55%, #5fb4e4); }
+#stage[data-place="peak"] { --ember: #a99bff; --warm: #cdc5ff; --night: 9 8 20; --act: linear-gradient(100deg, #2a2070, #5648bd 55%, #9486ee); }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -37,7 +44,7 @@ p { margin: 0; color: var(--ash); max-width: 480px; }
 button { font: 700 21px/1.1 var(--body); color: var(--bone); background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--ember); outline-offset: 4px; }
 button:disabled { cursor: default; opacity: .6; }
-.solid { position: relative; min-width: 290px; padding: 16px 32px 17px; font-size: 23px; background: linear-gradient(100deg, #8d1712, #d63a24 55%, #ff8a3c); clip-path: var(--blade); transition: filter .14s, transform .14s; }
+.solid { position: relative; min-width: 290px; padding: 16px 32px 17px; font-size: 23px; background: var(--act); clip-path: var(--blade); transition: filter .14s, transform .14s; }
 .solid:hover, .solid:focus-visible { filter: brightness(1.2) saturate(1.1); transform: scale(1.03); outline: none; }
 .solid.dim { background: linear-gradient(100deg, #241819, #4a3330); }
 .solid.dim:hover, .solid.dim:focus-visible { background: linear-gradient(100deg, #4a1a14, #8d2a1a); }
@@ -55,7 +62,7 @@ button:disabled { cursor: default; opacity: .6; }
 .row { display: flex; gap: 6px; }
 
 /* A dark plate with a hot edge, for pause, rooms and waiting */
-.panel { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; width: 600px; padding: 44px 60px 34px; background: linear-gradient(#1a0c0df2, #0a0607f7); border-image: linear-gradient(90deg, transparent, #ff8a3c 20%, #ffd9a0 50%, #ff8a3c 80%, transparent) 1; border-style: solid; border-width: 3px 0; }
+.panel { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; width: 600px; padding: 44px 60px 34px; background: linear-gradient(color-mix(in srgb, var(--ember) 9%, rgb(var(--night) / .95)), rgb(var(--night) / .97)); border-image: linear-gradient(90deg, transparent, var(--ember) 20%, var(--warm) 50%, var(--ember) 80%, transparent) 1; border-style: solid; border-width: 3px 0; }
 .panel h2 { margin-bottom: 4px; }
 
 /* The name of the game: bone on top, burning underneath */
@@ -100,7 +107,7 @@ nav > button:hover::before, nav > button:focus-visible::before { transform: none
 .pick span { margin-right: 8px; font-size: 18px; color: #c9b8a5; }
 .pick button { padding: 6px 14px 7px; font-size: 18px; color: #d8c8b4; background: #0b0607b0; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
 .pick button:hover { color: #fff; background: #5a1712; }
-.pick button.on { color: #1b0a06; background: #ffc98a; }
+.pick button.on { color: #1b0a06; background: var(--warm); }
 .settings { display: flex; gap: 34px; }
 #notice { min-height: 27px; color: #ffb48a; }
 #roomNotice { min-height: 28px; color: #ffb48a; }
@@ -118,6 +125,19 @@ nav > button:hover::before, nav > button:focus-visible::before { transform: none
 /* Fighter select: the 3D fighters stand behind this */
 #select { justify-content: flex-end; gap: 6px; padding-bottom: 26px; background: linear-gradient(rgb(8 4 6 / .8), transparent 20%, transparent 56%, rgb(8 4 6 / .94) 88%); }
 #selectTitle { position: absolute; top: 28px; font-size: 60px; text-shadow: 0 0 40px #ff4a12a0, 0 4px 20px #000; }
+/* Choosing the arena: the place itself fills the screen, with a small picture of each to pick from */
+#place { justify-content: flex-end; gap: 22px; padding-bottom: 34px; background: linear-gradient(rgb(8 4 6 / .8), transparent 22%, transparent 58%, rgb(8 4 6 / .9) 90%); }
+#placeTitle { position: absolute; top: 28px; font-size: 60px; text-shadow: 0 4px 20px #000; }
+#places { display: flex; gap: 10px; }
+.place { position: relative; width: 268px; height: 151px; padding: 3px; background: #6a543f; clip-path: var(--blade); transition: transform .12s, background .12s; }
+.place img { display: block; width: 100%; height: 100%; object-fit: cover; clip-path: var(--blade); filter: brightness(.62); transition: filter .12s; }
+.place span { position: absolute; inset: auto 3px 3px; padding: 26px 14px 9px 6px; font: 700 27px/1 var(--display); background: linear-gradient(transparent, #0a0708e6 70%); clip-path: polygon(6px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
+.place:hover img, .place.on img { filter: none; }
+.place:hover, .place.on { transform: translateY(-5px); }
+.place.on { background: var(--warm); }
+.place:focus-visible { outline: none; background: #fff; }
+.place:disabled { opacity: 1; }
+.touch .place { width: 296px; height: 167px; } .touch .place span { font-size: 32px; }
 #roster { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 #cards { display: grid; grid-template-columns: repeat(6, 104px); gap: 8px 4px; }
 .card { position: relative; height: 106px; padding: 3px; background: linear-gradient(#6a543f, #2c2019); clip-path: var(--blade); transition: transform .12s, background .12s; }
@@ -174,14 +194,15 @@ nav > button:hover::before, nav > button:focus-visible::before { transform: none
 #result .solid { min-width: 250px; }
 @keyframes slam { from { opacity: 0; transform: scale(1.7); } }
 
-#help { background: rgb(8 4 6 / .985); z-index: 3; gap: 13px; }
+#help { background: radial-gradient(120% 90% at 50% 0, color-mix(in srgb, var(--ember) 16%, rgb(var(--night))), rgb(var(--night)) 70%); z-index: 3; gap: 13px; }
 #help p { max-width: none; }
 #help table { border-collapse: collapse; }
 #help td, #help th { padding: 5px 24px; text-align: left; border-bottom: 1px solid #ffffff22; }
 #help ul { text-align: left; margin: 0; padding-left: 22px; max-width: 980px; }
 #help li::marker { color: var(--ember); }
-#help li b { color: #ffc98a; }
-kbd { display: inline-block; min-width: 30px; text-align: center; padding: 1px 8px; font: 700 17px/1.4 var(--body); background: #4a3a38; }
+#help h2, #help th { color: var(--warm); }
+#help li b { color: var(--warm); }
+kbd { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ember) 60%, transparent); display: inline-block; min-width: 30px; text-align: center; padding: 1px 8px; font: 700 17px/1.4 var(--body); background: color-mix(in srgb, var(--ember) 14%, #3c3236); }
 
 #loading { position: absolute; inset: auto 0 330px; text-align: center; font: 700 54px/1 var(--display); text-shadow: 0 3px 18px #000; z-index: 2; pointer-events: none; }
 

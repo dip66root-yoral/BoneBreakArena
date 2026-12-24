@@ -9,6 +9,7 @@ import { MeshoptSimplifier } from "/meshopt/meshopt_simplifier.js";
 import { DESIGNS, WEAPONS, sculpt, sculptClay, restMatrices, weaponMesh, Fighter3D } from "/tools/fighters.js";
 import { makeMaterial, mirrored, B } from "/tools/sculpt.js";
 import { Stage } from "/tools/stage.js";
+import { PLACES } from "/tools/places.js";
 
 const FACE = { z: [-16, 16], y: [-16, 22] };               // the part of the head the face picture covers
 const TRIANGLES = { body: 25000, head: 10000, hand: 1400 };
@@ -108,13 +109,22 @@ export function face(i) {
 
 // ---- The courtyard ------------------------------------------------------------
 
-export async function arena(LAYERS, FLOOR) {
-  const cv = document.createElement("canvas"), st = new Stage(cv), eye = { x: 800, y: 200, z: 1005 }, out = {};
-  await st.ready(7); st.startWorkers = () => {}; if (st.arena.children.every(o => !o.isGroup)) st.addStatues();
-  const r = st.renderer; r.setPixelRatio(1); st.sky.intensity = 0.62; st.shade.visible = false; st.flash.intensity = 0; st.sky3 = null;
+// Where a picture has something on it, as a few boxes from 0 to 1, so the game never draws the empty parts
+function filled(cv, across = 32, down = 16) {
+  const c = document.createElement("canvas"); c.width = across * 8; c.height = down * 8; const g = c.getContext("2d"); g.drawImage(cv, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data, open = new Map(), out = [];
+  for (let r = 0; r <= down; r++) { const runs = new Set(); let from = -1;
+    for (let q = 0; q <= across; q++) { let on = false; if (r < down && q < across) for (let i = 0; i < 64 && !on; i++) on = d[((r * 8 + (i >> 3)) * c.width + q * 8 + (i & 7)) * 4 + 3] > 2; if (on && from < 0) from = q; if (!on && from >= 0) { runs.add(`${from},${q}`); from = -1; } }
+    for (const [k, top] of open) if (!runs.has(k)) { const [a, b] = k.split(","); out.push([a / across, top / down, b / across, r / down]); open.delete(k); } for (const k of runs) if (!open.has(k)) open.set(k, r); }
+  return out;
+}
+export async function arena(LAYERS, FLOOR, place) {
+  if (place) ({ layers: LAYERS, floor: FLOOR } = PLACES[place]);
+  const cv = document.createElement("canvas"), st = new Stage(cv, place), eye = { x: 800, y: 200, z: 1005 }, out = {};
+  if (place) { if (st.statues) { await st.ready(st.statues.char); st.addGuards(st.statues); } } else { await st.ready(7); st.startWorkers = () => {}; if (st.arena.children.every(o => !o.isGroup)) st.addStatues(); }
+  const r = st.renderer; r.setPixelRatio(1); st.sky.intensity = place ? PLACES[place].light.fill : 0.62; st.shade.visible = false; st.flash.intensity = 0; st.sky3 = null;
   for (const [l, x, y, z] of [[st.key, -330, 620, 560], [st.rim, 260, 330, -620], [st.cold, 700, 240, 120]]) { l.target.position.set(800, 60, 0); l.position.set(800 + x, y, z); l.target.updateMatrixWorld(); }
   Object.assign(st.key.shadow.camera, { left: -1500, right: 1500, top: 1000, bottom: -500, far: 2400 }); st.key.shadow.camera.updateProjectionMatrix();
-  st.lights.forEach(l => (l.intensity = 52000 * 0.9));
+  st.lights.forEach(l => (l.intensity = place ? 26000 : 52000 * 0.9));
   st.scene.updateMatrixWorld(true);
   const all = st.arena.children.filter(o => !o.isLight), box = new THREE.Box3(), was = new Map(all.map(o => [o, o.material]));
   const show = pick => { let n = 0; for (const o of all) { const on = pick(o); n += on; o.traverse(k => k.isMesh && k.layers.set(on ? 0 : 5)); } return n; };
@@ -122,20 +132,21 @@ export async function arena(LAYERS, FLOOR) {
   st.key.shadow.camera.layers.enableAll();
   const bg = st.scene.background;
   for (const [name, L] of Object.entries(LAYERS)) {
-    const n = show(o => { if (o === st.floorMesh || o.userData.live || o.userData.back) return false; if (L.only) return o.userData.tag === L.only; if (o.userData.tag) return false; box.setFromObject(o); const z = o.isInstancedMesh ? -400 : (box.min.z + box.max.z) / 2; return z >= L.from && z < L.to; });
+    const n = show(o => { if (o === st.floorMesh || o.userData.live || o.userData.back) return false; if (L.only) return o.userData.tag === L.only; if (o.userData.tag) return false; box.setFromObject(o); const z = o.isInstancedMesh ? o.userData.at ?? -400 : (box.min.z + box.max.z) / 2; return z >= L.from && z < L.to; });
     const W = L.x[1] - L.x[0], H = L.y[1] - L.y[0]; r.setSize(L.w, Math.round(L.w * H / W), false);
     const near = 20, k = near / (eye.z - L.z);
     cam.projectionMatrix.makePerspective((L.x[0] - eye.x) * k, (L.x[1] - eye.x) * k, (L.y[1] - eye.y) * k, (L.y[0] - eye.y) * k, near, 6000); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
-    st.scene.background = null; r.setClearColor(0, 0); r.render(st.scene, cam); out[name] = { url: cv.toDataURL("image/webp", 0.9), pieces: n };
+    r.clippingPlanes = L.clip ? [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)] : []; // nothing below the floor it stands on
+    st.scene.background = null; r.setClearColor(0, 0); r.render(st.scene, cam); out[name] = { url: cv.toDataURL("image/webp", 0.9), pieces: n, ...(place && { cut: { z: L.z, x: L.x, y: L.y, parts: filled(cv) } }) };
   }
   // The floor, unrolled: lit as seen from the usual camera, but drawn flat from above
-  const f = st.floorMesh.material, X = FLOOR.x, Z = FLOOR.z;
+  r.clippingPlanes = []; const f = st.floorMesh.material, X = FLOOR.x, Z = FLOOR.z;
   show(o => o === st.floorMesh);
   f.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
     { vec3 at=(modelMatrix*vec4(transformed,1.)).xyz; gl_Position=vec4((at.x-(${X[0]}.))/${X[1] - X[0]}.*2.-1.,1.-(at.z-(${Z[0]}.))/${Z[1] - Z[0]}.*2.,0.,1.); }`); };
   f.side = THREE.DoubleSide; f.needsUpdate = true; r.setSize(FLOOR.w, FLOOR.h, false); st.scene.background = bg; r.render(st.scene, cam); out.floor = { url: cv.toDataURL("image/webp", 0.9), pieces: 1 };
   // Moving things keep a plain picture of their own
   const img = (m, w, h, q = 0.9) => { const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(m.image, 0, 0, w, h); return c.toDataURL("image/webp", q); };
-  out.sky = { url: img(st.skyMesh.material.map, 2048, 1024), pieces: 1 }; out.banner = { url: img(st.banners[0].material.map, 256, 640), pieces: 1 }; out.mist = { url: img(st.mist[0].material.map, 256, 128), pieces: 1 };
+  out.sky = { url: img(st.skyMesh.material.map, 2048, 1024), pieces: 1 }; if (!place) { out.banner = { url: img(st.banners[0].material.map, 256, 640), pieces: 1 }; out.mist = { url: img(st.mist[0].material.map, 256, 128), pieces: 1 }; } // the others borrow the mist
   return out;
 }

@@ -6,6 +6,7 @@
  */
 import * as THREE from "/vendor/three.module.js";
 import { Fighter3D, unpack, isSculpted, sculpt, DESIGNS } from "./fighters.js";
+import { PLACES } from "./places.js";
 
 const W = 1280, H = 720, FOV = 32, NEAR_SCALE = H / 2 / Math.tan(FOV / 2 * Math.PI / 180), GROUND = 610;
 const TAU = Math.PI * 2;
@@ -196,8 +197,8 @@ function buildArena(scene) {
 // ===== Stage ========================================================================
 
 export class Stage {
-  constructor(canvas) {
-    this.canvas = canvas;
+  constructor(canvas, place) { // place: a name from places.js, or nothing for the temple
+    this.canvas = canvas; const other = PLACES[place];
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: "high-performance" }));
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.18;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
@@ -215,9 +216,10 @@ export class Stage {
     // What shiny things reflect: a dark room with a few bright lamps
     const lamp = new THREE.Scene(); lamp.background = new THREE.Color("#1c1416");
     for (const [x, y, z, c, p, size] of [[-3, 3.5, 3, "#fff0dc", 6, 1.3], [4, 1.5, -3, "#ff5a30", 7, 1.5], [3, 3, 3, "#8aa4ff", 2, 1], [0, -5, 0, "#3a1c14", 1, 3]]) { const m = new THREE.Mesh(new THREE.SphereGeometry(size), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(p) })); m.position.set(x, y, z); lamp.add(m); }
+    if (other) { const l = other.light; r.toneMappingExposure = l.exposure; s.fog = new THREE.Fog(l.fog, l.near, l.far); this.sky.color.set(l.sky); this.sky.groundColor.set(l.ground); key.color.set(l.key); key.intensity = l.keyPower; this.rim.color.set(l.rim); this.rim.intensity = l.rimPower; this.cold.color.set(l.cold); this.cold.intensity = l.coldPower; lamp.background.set(l.fog).multiplyScalar(0.4); lamp.children[1].material.color.set(l.rim).multiplyScalar(5); lamp.children[3].material.color.set(l.ground); }
     const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(lamp, 0.03).texture; s.environmentIntensity = 0.75;
 
-    Object.assign(this, buildArena(s));
+    Object.assign(this, (other ? other.build : buildArena)(s));
     this.shade = new THREE.Mesh(new THREE.PlaneGeometry(6000, 3000), new THREE.MeshBasicMaterial({ color: "#050306", transparent: true, opacity: 0, depthWrite: false, fog: false })); this.shade.position.set(800, 300, -95); this.shade.renderOrder = 5; s.add(this.shade);
     this.blob = texture(paint(128, 128, g => { const a = g.createRadialGradient(64, 64, 0, 64, 64, 64); [1, 0.86, 0.5, 0.16, 0].forEach((o, i) => a.addColorStop(i / 4, `rgba(255,255,255,${o})`)); g.fillStyle = a; g.fillRect(0, 0, 128, 128); }));
     this.quality = 1; this.slow = 0; this.last = 0;
@@ -236,7 +238,7 @@ export class Stage {
       next(w);
     }
   }
-  arrived(char) { this.done++; (this.waiting[char] || []).forEach(f => f()); this.waiting[char] = []; if (char === 7) this.addStatues(); if (this.onProgress) this.onProgress(this.done / DESIGNS.length); }
+  arrived(char) { this.done++; (this.waiting[char] || []).forEach(f => f()); this.waiting[char] = []; if (char === 7 && !this.other) this.addStatues(); if (this.onProgress) this.onProgress(this.done / DESIGNS.length); }
   hurry(char) { const i = this.jobs.indexOf(char); if (i > 0) { this.jobs.splice(i, 1); this.jobs.unshift(char); } } // sculpt this one next
   ready(char) {
     if (isSculpted(char)) return Promise.resolve();
@@ -246,6 +248,10 @@ export class Stage {
   }
   has(char) { return isSculpted(char); }
 
+  addGuards({ char, size, at, color }) { // stone likenesses for the other arenas
+    const pose = [4, 8, 16, 96, 40, 60, 30, 0, -10, -12, 0, 0, 0, 8], stone = new THREE.MeshStandardMaterial({ color, roughness: 0.95 });
+    for (const { x, y, z, turn } of at) { const f = new Fighter3D(char, false); for (let i = 0; i < 30; i++) f.setPose(pose, i, 0); f.root.traverse(o => { if (o.isMesh) o.material = stone; }); f.root.position.set(x, y, z); f.root.scale.setScalar(size); f.root.rotation.y = -Math.PI / 2 + turn * 0.5; this.arena.add(f.root); const base = new THREE.Mesh(new THREE.BoxGeometry(200, 400, 150), stone); base.position.set(x, y - 226, z); this.arena.add(base); }
+  }
   addStatues() { // the temple guardians are carved after its first champion
     const pose = [6, 12, 20, 130, 34, 128, 14, 0, -12, -14, 0, 0, 0, 14];
     for (const s of [-1, 1]) {

@@ -30,5 +30,5 @@ const swap = (a, b) => { if (!html.includes(a)) throw new Error(`index.html no l
 swap('  <script defer src="/socket.io/socket.io.js"></script>\n', "");
 for (const act of ["quick", "room"]) swap(html.split("\n").find(line => line.includes(`<button data-act="${act}"`)) + "\n", ""); // no server, no online play
 swap("<title>Bonebreak Arena</title>", `<title>Bonebreak Arena</title>
-  <meta name="claude:search" content="Bonebreak Arena, an original 3D one-on-one fighting game set in a temple courtyard under a blood-red moon. Pick one of twelve dark martial arts fighters and play against the computer or against a second player on the same keyboard, on a computer or a phone, best of three rounds, with combos, thrown fire and special moves.">`);
+  <meta name="claude:search" content="Bonebreak Arena, an original 3D one-on-one fighting game with three arenas: a temple under a blood-red moon, a frozen bridge and a stormy mountain top. Pick one of twelve dark martial arts fighters and play against the computer or against a second player on the same keyboard, on a computer or a phone, best of three rounds, with combos, thrown fire and special moves.">`);
 writeFileSync(path.join(out, "index.html"), html);

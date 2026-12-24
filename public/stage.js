@@ -1,20 +1,19 @@
 /*
- * stage.js: the 3D world. The temple courtyard, the camera and the fighters on it.
+ * stage.js: the 3D world. The arena, the camera and the fighters in it.
  * game.js decides what happens; this file only shows it.
  *
- * The courtyard was lit and drawn ahead of time (see tools/), so here it is a floor picture and a few
- * flat layers standing at different depths. That keeps the sense of depth and costs very little.
+ * An arena was lit and drawn ahead of time (see tools/), so here it is a floor picture and a few flat
+ * layers standing at different depths. That keeps the sense of depth and costs very little. Which
+ * layers, and what moves between them, is in places.js.
  *
  * 1 unit is 1 pixel at normal zoom. The fight happens on the line z = 0, x from 0 to 1600, floor at y = 0.
  */
 import * as THREE from "./vendor/three.module.js";
-import { Fighter3D, load, image, isLoaded, options, shared, VIGNETTE } from "./fighters.js";
+import { Fighter3D, load, image, details, isLoaded, options, shared, VIGNETTE } from "./fighters.js";
+import { PLACES } from "./places.js";
 
 const W = 1280, H = 720, FOV = 32, // the middle of the picture; frame() shows more around it when the window has another shape
   NEAR_SCALE = H / 2 / Math.tan(FOV / 2 * Math.PI / 180), GROUND = 610;
-const FIRES = [[250, -215], [1350, -215], [-150, -330], [1750, -330]];
-const BLAZE = [[330, -300, 0.05], [455, -330, 0.5], [575, -345, 0.75], [690, -350, 0.35], [910, -350, 0.6], [1025, -345, 0.3], [1145, -330, 0.8], [1270, -300, 0.15], [-330, -300, 0.4], [1930, -300, 0.45]]; // fires along the steps: x, z, and how hot the fight must be before each one is lit
-const BANNERS = [[-40, -380], [180, -520], [1420, -520], [1640, -380]];
 export const remembered = () => { try { return localStorage.getItem("graphics"); } catch { return null; } }; // storage can be switched off
 const PAUSE = 250; // a gap longer than this between pictures means the tab was hidden or loading
 
@@ -46,7 +45,9 @@ export class Stage {
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { map: { value: this.back.texture } }, depthTest: false, depthWrite: false,
       vertexShader: "varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }", fragmentShader: "varying vec2 u; uniform sampler2D map; void main(){ gl_FragColor=vec4(texture2D(map,u).rgb,1.); }" }));
     sheet.frustumCulled = false; sheet.renderOrder = -1; this.scene.add(sheet);
-    this.arena = this.buildArena();
+    this.embers = { value: 1 }; this.tall = { value: 720 }; this.tallFront = { value: 720 }; this.calm = false; // calm: no bright flashes
+    this.flames = new THREE.Texture(); this.flames.generateMipmaps = false; this.flames.minFilter = THREE.LinearFilter; this.fire = image("fire/flame.webp").then(i => { this.flames.image = i; this.flames.needsUpdate = true; }).catch(() => {});
+    this.go("temple");
     // If the graphics driver restarts, three.js uploads everything again; drop the detail so it lasts this time.
     canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost = true; if (this.onLost) this.onLost(true); });
     canvas.addEventListener("webglcontextrestored", () => { this.lost = false; this.quality = 0.5; this.resize(...this.size); if (this.onLost) this.onLost(false); });
@@ -77,59 +78,91 @@ export class Stage {
     return new THREE.CanvasTexture(c);
   }
 
-  // ----- The courtyard -----
-  buildArena() {
-    const group = new THREE.Group(), pictures = {}; this.yard.add(group);
-    const picture = name => { if (!pictures[name]) { const t = (pictures[name] = new THREE.Texture()); image(`arena/${name}.webp`).then(i => { t.image = i; t.needsUpdate = true; }).catch(() => {}); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = !["floor", "sky"].includes(name); t.anisotropy = name === "floor" && !this.software ? 4 : 1; if (["temple", "steps", "floor"].includes(name)) t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; } return pictures[name]; };
-    // Plain picture, darkened by `tint` and towards the corners of the screen. sway moves a banner in the wind.
+  // ----- The arena -----
+  // Changes to another arena. The old one stays up until every picture of the new one is here.
+  async go(where) {
+    if (this.job && this.job.where === where) return this.job.done;
+    this.where = where; this.job = { where, done: this.fetchArena(where) }; return this.job.done;
+  }
+  async fetchArena(where) {
+    const p = PLACES[where], pictures = {};
+    try {
+      const [cuts] = await Promise.all([where === "temple" ? {} : details(`${p.still}layers.json`), ...[...new Set([...p.pictures, "mist", "bowl"])].map(async name => (pictures[name] = await image(`${p.pictures.includes(name) ? p.still : "arena/"}${name}.webp`))), this.fire]);
+      if (this.where !== where) return; // somebody already chose another one
+      const next = this.buildArena(where, pictures, cuts), old = this.arena; this.arena = next; this.yard.add(next.group); this.scene.add(next.front); if (old) this.clear(old);
+      p.light.forEach((c, i) => shared.lamp.value[i].set(...c));
+    } catch { this.job = null; if (!this.arena) setTimeout(() => this.where === where && this.go(where), 1500); }
+  }
+  clear({ group, front }) { // gives its memory back
+    for (const g of [group, front]) { g.removeFromParent(); g.traverse(o => { if (!o.material) return; const m = o.material.uniforms.map; if (m && m.value) m.value.dispose(); o.material.dispose(); o.geometry.dispose(); }); }
+  }
+  buildArena(where, images, cuts) {
+    const group = new THREE.Group(), front = new THREE.Group(), pictures = {}, hot = [], moving = [], drifting = [], flare = { value: 0 }, stage = this;
+    const picture = name => { if (!pictures[name]) { const t = (pictures[name] = new THREE.Texture(images[name])); t.needsUpdate = true; t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = !["floor", "sky"].includes(name); t.anisotropy = name === "floor" && !this.software ? 4 : 1; if (["temple", "steps", "floor"].includes(name) || cuts[name]) t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; } return pictures[name]; };
+    // Plain picture, darkened by `tint` and towards the corners of the screen. sway moves a banner in the wind, flare is how much lightning shows on it.
     const paint = (name, o = {}) => new THREE.ShaderMaterial({
-      uniforms: { ...shared, map: { value: picture(name) }, tint: this.tint, own: { value: new THREE.Color(o.color || "#fff") }, opacity: { value: o.opacity ?? 1 }, time: this.time, sway: { value: o.sway || 0 } },
+      uniforms: { ...shared, map: { value: picture(name) }, tint: this.tint, own: { value: new THREE.Color(o.color || "#fff") }, opacity: { value: o.opacity ?? 1 }, time: this.time, sway: { value: o.sway || 0 }, flare, catches: { value: o.flare || 0 }, lit: o.lit || { value: 1 } },
       vertexShader: "varying vec2 u; uniform float time,sway; void main(){ u=uv; vec3 p=position; if(sway!=0.) p.x+=sin(time*1.6+(1.-uv.y)*4.+sway)*9.*(1.-uv.y); gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }",
-      fragmentShader: `varying vec2 u; uniform sampler2D map; uniform vec3 tint,own; uniform float opacity; ${VIGNETTE}
-        void main(){ vec4 c=texture2D(map,u); gl_FragColor=vec4(corners(c.rgb*tint*own),c.a)*opacity; gl_FragColor=sRGBTransferOETF(gl_FragColor);
+      fragmentShader: `varying vec2 u; uniform sampler2D map; uniform vec3 tint,own; uniform float opacity,flare,catches,lit; ${VIGNETTE}
+        void main(){ vec4 c=texture2D(map,u); gl_FragColor=vec4(corners(c.rgb*tint*own*(1.+flare*catches*vec3(.8,.95,1.25))),c.a)*opacity*lit; gl_FragColor=sRGBTransferOETF(gl_FragColor);
         }`,
-      depthTest: false, depthWrite: false, transparent: !o.solid, premultipliedAlpha: true,
-      blending: o.solid ? THREE.NoBlending : THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      depthTest: false, depthWrite: false, transparent: !o.solid || o.covers, premultipliedAlpha: true,
+      blending: o.solid ? THREE.NoBlending : THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: o.lit ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor,
     });
     const flat = (name, x, y, z, order, o = {}) => { const k = new THREE.Mesh(o.parts ? patches(x[1] - x[0], y[1] - y[0], o.parts) : new THREE.PlaneGeometry(x[1] - x[0], y[1] - y[0], 1, o.sway ? 10 : 1), paint(name, o)); k.position.set((x[0] + x[1]) / 2, (y[0] + y[1]) / 2, z); k.renderOrder = order; group.add(k); return k; };
+    // A layer cut out by tools/bake.mjs, which also wrote down where it goes. It is mirrored past its edges for very wide windows.
+    const cut = (name, order, color, catches = 0, lit) => { const c = cuts[name], parts = lit ? c.parts : c.parts.flatMap(([l, t, r, b]) => [[l, t, r, b], ...(l < 0.2 ? [[-Math.min(r, 0.2), t, -l, b]] : []), ...(r > 0.8 ? [[2 - r, t, 2 - Math.max(l, 0.8), b]] : [])]); return flat(name, c.x, c.y, c.z, order, { parts, color, flare: catches, lit }); };
+    const floor = (x, z, order, color, catches = 0) => { const m = new THREE.Mesh(patches(x[1] - x[0], z[1] - z[0], [[-0.4, 0, 1.4, 1.5]]).rotateX(-Math.PI / 2), paint("floor", { solid: true, covers: true, color, flare: catches })); m.position.set((x[0] + x[1]) / 2, 0, (z[0] + z[1]) / 2); m.renderOrder = order; group.add(m); };
+    const mist = (colors, opacity, order, z = -160, size = 1) => colors.forEach((color, i) => { const m = flat("mist", [i * 1000 - 900, i * 1000 + 300], [-70, 190], z - i * 70, order, { opacity, color }); m.scale.setScalar(size); drifting.push([m, i, size]); });
 
-    // The temple, the steps and the floor go on past the edge of their pictures, mirrored, for windows wider than 16:9.
-    flat("sky", [-2600, 4200], [-1270, 2130], -3000, 0, { solid: true, color: "#c9c0c0" });
-    flat("temple", [-520, 2120], [60, 960], -940, 1, { parts: [[-0.4, 0.2, 0.34, 0.9], [0.66, 0.2, 1.4, 0.9], [0.34, 0.86, 0.66, 1]] });
-    const floor = new THREE.Mesh(patches(2600, 880, [[-0.4, 0, 1.4, 1.5]]).rotateX(-Math.PI / 2), paint("floor", { solid: true, color: "#c4bcbc" })); floor.position.set(800, 0, -40); floor.renderOrder = 2; group.add(floor);
-    flat("steps", [-460, 2060], [-60, 860], -470, 3, { parts: [[-0.4, 0.74, 1.4, 0.96], [0.14, 0.36, 0.3, 0.74], [0.69, 0.36, 0.86, 0.74]] });
-    BANNERS.forEach(([x, z], i) => flat("banner", [x - 60, x + 60], [165, 495], z, 4, { sway: i + 1, color: "#8a6f6c" }));
-    flat("gate", [40, 1560], [-60, 700], -400, 5, { parts: [[0, 0, 1, 0.35], [0.14, 0.35, 0.24, 0.96], [0.76, 0.35, 0.86, 0.96], [0.27, 0.35, 0.73, 0.66]] });
-    this.mist = [0, 1, 2].map(i => flat("mist", [i * 1000 - 900, i * 1000 + 300], [-70, 190], -160 - i * 70, 6, { opacity: 0.3, color: i % 2 ? "#543836" : "#3d3842" }));
-    for (const [x, z] of FIRES) flat("bowl", [x - 100, x + 100], [-40, 160], z, 7);
-    // Fire is played back from a sheet of 24 pictures, 6 across and 4 down (see tools/fire.mjs), melting from one into the next
-    const sheet = new THREE.Texture(); image("fire/flame.webp").then(i => { sheet.image = i; sheet.needsUpdate = true; }).catch(() => {}); sheet.generateMipmaps = false; sheet.minFilter = THREE.LinearFilter;
-    const flame = (seed, lit) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { ...shared, fire: { value: sheet }, t: this.time, tint: this.tint, seed: { value: seed }, lit },
+    // Fire is played back from a sheet of 24 pictures, 6 across and 4 down (see tools/fire.mjs), melting from one into the next. Cold fire is the same with red and blue changed over.
+    const additive = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending };
+    const flame = (seed, lit, cold) => new THREE.ShaderMaterial({ ...additive, uniforms: { ...shared, fire: { value: this.flames }, t: this.time, tint: this.tint, seed: { value: seed }, lit, cold: { value: cold ? 1 : 0 } },
       vertexShader: "varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
-      fragmentShader: `varying vec2 u; uniform float t,seed,lit; uniform vec3 tint; uniform sampler2D fire; ${VIGNETTE}
+      fragmentShader: `varying vec2 u; uniform float t,seed,lit,cold; uniform vec3 tint; uniform sampler2D fire; ${VIGNETTE}
         vec3 at(float n){ n=mod(n,24.); vec4 c=texture2D(fire,vec2((mod(n,6.)+u.x)/6.,1.-(floor(n/6.)+1.-u.y)/4.)); return c.rgb*c.a; }
-        void main(){ float n=t*21.+seed*24.; vec3 c=mix(at(floor(n)),at(floor(n)+1.),fract(n)); gl_FragColor=vec4(corners(c)*pow(max(tint,vec3(0.)),vec3(.45))*lit,1.); }` });
+        void main(){ float n=t*21.+seed*24.; vec3 c=mix(at(floor(n)),at(floor(n)+1.),fract(n)); c=mix(c,vec3(c.b*.8+c.g*.12,c.g*.95,c.r*1.05),cold); gl_FragColor=vec4(corners(c)*pow(max(tint,vec3(0.)),vec3(.45))*lit,1.); }` });
     // The light it throws on the stones, never quite still
-    const light = (seed, lit) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { ...shared, t: this.time, tint: this.tint, seed: { value: seed * 40 }, lit },
+    const light = (seed, lit, color, still = 0) => new THREE.ShaderMaterial({ ...additive, uniforms: { ...shared, t: this.time, tint: this.tint, seed: { value: seed * 40 }, lit, hue: { value: color }, still: { value: still } },
       vertexShader: "varying vec2 u; void main(){ u=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
-      fragmentShader: `varying vec2 u; uniform float t,seed,lit; uniform vec3 tint; ${VIGNETTE}
-        void main(){ float k=max(0.,1.-length(u)); k*=k*(.75+.15*sin(t*11.+seed)+.1*sin(t*23.+seed*2.)); gl_FragColor=vec4(corners(vec3(1.,.33,.08)*k*.55)*pow(max(tint,vec3(0.)),vec3(.45))*lit,1.); }` });
-    const burn = (x, y, z, size, seed, lit, order) => {
-      const f = new THREE.Mesh(new THREE.PlaneGeometry(size, size * 1.5), flame(seed, lit)); f.position.set(x, y + size * 0.69, z); f.renderOrder = order + 0.2;
-      const g = new THREE.Mesh(new THREE.PlaneGeometry(size * 3.4, size * 1.7), light(seed, lit)); g.position.set(x, y + size * 0.35, z); g.renderOrder = order; group.add(f, g); return [f, g];
+      fragmentShader: `varying vec2 u; uniform float t,seed,lit,still; uniform vec3 tint,hue; ${VIGNETTE}
+        void main(){ float k=max(0.,1.-length(u)); k*=k*mix(.75+.15*sin(t*11.+seed)+.1*sin(t*23.+seed*2.),.8+.2*sin(t*1.7+seed),still); gl_FragColor=vec4(corners(hue*k*.55)*pow(max(tint,vec3(0.)),vec3(.45))*lit,1.); }` });
+    const put = (m, x, y, z, order) => { m.position.set(x, y, z); m.renderOrder = order; group.add(m); return m; };
+    const shine = (x, y, z, size, seed, lit, order, color) => [put(new THREE.Mesh(new THREE.PlaneGeometry(size, size), light(seed, lit, new THREE.Color(color), 1)), x, y, z, order)];
+    const burn = (x, y, z, size, seed, lit, order, cold) => [
+      put(new THREE.Mesh(new THREE.PlaneGeometry(size, size * 1.5), flame(seed, lit, cold)), x, y + size * 0.69, z, order + 0.2),
+      put(new THREE.Mesh(new THREE.PlaneGeometry(size * 3.4, size * 1.7), light(seed, lit, cold ? new THREE.Vector3(0.1, 0.42, 1) : new THREE.Vector3(1, 0.33, 0.08))), x, y + size * 0.35, z, order)];
+
+    // Things in the air. Each point has three random numbers; the graphics card works out where it is from those and the time.
+    const spots = (n, lines = 1) => { const seeds = new Float32Array(n * 3 * lines); for (let i = 0; i < n; i++) { const s = [Math.random(), Math.random(), Math.random()]; for (let k = 0; k < lines; k++) seeds.set(s, (i * lines + k) * 3); } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(seeds, 3)); if (lines > 1) g.setAttribute("end", new THREE.BufferAttribute(new Float32Array(n * lines).map((_, i) => i % lines), 1)); return g; };
+    const air = (Kind, g, order, vertexShader, fragmentShader, near) => { const m = new Kind(g, new THREE.ShaderMaterial({ ...additive, uniforms: { t: this.time, tint: this.tint, much: this.embers, tall: near ? this.tallFront : this.tall, near: { value: near ? 1 : 0 } }, vertexShader, fragmentShader })); m.renderOrder = order; m.userData.air = true; (near ? front : group).add(m); };
+    const some = n => (this.software ? Math.round(n * 0.3) : n), dot = c => `varying float a; uniform vec3 tint; void main(){ float k=max(0.,1.-length(gl_PointCoord*2.-1.)); gl_FragColor=vec4(${c}*k*a*tint,1.); }`;
+    const embers = () => air(THREE.Points, spots(some(130)), 8, `uniform float t,much,tall; varying float a; void main(){ vec3 s=position; float life=fract(t*(.05+.07*s.y)+s.z*7.); vec3 p=vec3(-300.+2200.*s.x+sin(t*(.6+s.y)+s.z*40.)*40., life*760., -420.+s.z*560.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); a=smoothstep(0.,.1,life)*(1.-life)*step(s.y,much)*(.6+.4*sin(t*9.+s.x*90.)); gl_PointSize=(1.4+3.4*s.y*s.y)*tall/300.*1400./gl_Position.w; }`, dot("vec3(1.,.45,.12)*1.6"));
+    const snow = () => [[260, 0], [46, 1]].forEach(([n, near]) => air(THREE.Points, spots(some(n)), near ? 12 : 8, `uniform float t,tall,near; varying float a; void main(){ vec3 s=position; float fall=fract(t*(.07+.07*s.y)+s.z*7.); vec3 p=vec3(mod(2900.*s.x-t*(46.+50.*s.y)+sin(t*(.7+s.y)+s.z*40.)*34.,2900.)-650., 900.*(1.-fall)-20., mix(-900.+s.z*860., 60.+s.z*330., near));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); a=smoothstep(0.,.06,fall)*smoothstep(1.,.93,fall)*mix(.5+.4*s.y,.3,near); gl_PointSize=(2.2+3.6*s.y*s.y)*mix(1.,1.7,near)*tall/300.*1400./gl_Position.w; }`, dot("vec3(.72,.86,1.)*1.5"), near));
+    const rain = () => { [[300, 0], [60, 1]].forEach(([n, near]) => air(THREE.LineSegments, spots(some(n), 2), near ? 12 : 8, `attribute float end; uniform float t,near; varying float a; void main(){ vec3 s=position; float fall=fract(t*(1.15+.5*s.y)+s.z*7.); vec3 p=vec3(-650.+2900.*s.x-fall*190., 1000.*(1.-fall)-30., mix(-700.+s.z*660., 60.+s.z*330., near)); p+=vec3(11.,58.,0.)*end*(.7+.6*s.y);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); a=(1.-end)*mix(.34,.2,near)*(.5+s.y); }`, "varying float a; uniform vec3 tint; void main(){ gl_FragColor=vec4(vec3(.6,.72,.95)*a*tint,1.); }", near));
+      air(THREE.Points, spots(some(90)), 7, `uniform float t,tall; varying float a; void main(){ vec3 s=position; float n=t*(2.2+s.y)+s.z*7., k=fract(n), i=floor(n); vec3 p=vec3(-450.+2500.*fract(s.x+i*.618), 3.+k*7., -330.+560.*fract(s.z+i*.377)); // drops bursting on the stone
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); a=(1.-k)*.5; gl_PointSize=(1.5+5.*k)*tall/300.*1400./gl_Position.w; }`, dot("vec3(.6,.72,.95)")); };
+    // A bolt behind the mountains now and then, more often the hotter the fight. It lights the whole arena for a moment.
+    const lightning = () => {
+      const bolts = [0, 1, 2, 3].map(() => {
+        const at = [], line = (x, y, w, down, fork) => { while (y > down) { const nx = x + (Math.random() - 0.5) * 130, ny = y - 40 - Math.random() * 70, r = w; w *= 0.965; at.push(x - r, y, 0, x + r, y, 0, nx + w, ny, 0, x - r, y, 0, nx + w, ny, 0, nx - w, ny, 0); if (fork && Math.random() < 0.28) line(nx, ny, w * 0.5, ny - 150 - Math.random() * 330, false); x = nx + (fork ? 0 : (Math.random() - 0.3) * 50); y = ny; } };
+        line(0, 1900, 8, 330, true); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+        const m = put(new THREE.Mesh(g, new THREE.ShaderMaterial({ ...additive, side: THREE.DoubleSide, uniforms: { flare, tint: this.tint }, vertexShader: "void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }", fragmentShader: "uniform float flare; uniform vec3 tint; void main(){ gl_FragColor=vec4(vec3(.72,.85,1.)*min(1.,flare*1.6)*tint,1.); }" })), 0, 0, -2800, 0.5); m.visible = false; return m;
+      });
+      let next = 3, struck = -9, bolt = bolts[0];
+      moving.push(t => {
+        if (t > next || next - t > 20) { if (t > next) { struck = t; bolt.visible = false; bolt = bolts[Math.floor(Math.random() * 4)]; bolt.position.x = 800 + (Math.random() < 0.5 ? -1 : 1) * (250 + Math.random() * 1500); if (stage.onStrike) stage.onStrike(); } next = t + 4.5 + Math.random() * 7 * (1.5 - stage.heat); }
+        const k = t - struck, on = k >= 0 && k < 1.2; flare.value = !on ? 0 : stage.calm ? 0.25 * Math.max(0, 1 - k) : Math.exp(-k * 5) * (0.75 + 0.25 * Math.cos(k * 34)); bolt.visible = on && k < 0.4 && !stage.calm;
+        const b = PLACES[where].light; shared.lamp.value[1].set(...b[1]).multiplyScalar(1 + flare.value * 1.6); shared.lamp.value[3].set(...b[3]).multiplyScalar(1 + flare.value * 0.8);
+      });
     };
-    FIRES.forEach(([x, z], i) => burn(x, 128, z, 230, i * 0.37 + 0.1, { value: 1 }, 7.3));
-    this.blaze = BLAZE.map(([x, z, from], i) => { const lit = { value: 0 }; return { from, lit, parts: burn(x, 2, z, 120 + (i * 53) % 60, i * 0.29, lit, 6.5) }; });
-    // Embers drifting up through the whole courtyard
-    const N = this.software ? 40 : 130, seeds = new Float32Array(N * 3).map(() => Math.random()), dots = new THREE.BufferGeometry(); dots.setAttribute("position", new THREE.BufferAttribute(seeds, 3));
-    this.embers = { value: 1 };
-    const drift = new THREE.Points(dots, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { t: this.time, tint: this.tint, much: this.embers, tall: (this.tall = { value: 720 }) },
-      vertexShader: `uniform float t,much,tall; varying float a; void main(){ vec3 s=position; float life=fract(t*(.05+.07*s.y)+s.z*7.); vec3 p=vec3(-300.+2200.*s.x+sin(t*(.6+s.y)+s.z*40.)*40., life*760., -420.+s.z*560.);
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); a=smoothstep(0.,.1,life)*(1.-life)*step(s.y,much)*(.6+.4*sin(t*9.+s.x*90.)); gl_PointSize=(1.4+3.4*s.y*s.y)*tall/300.*1400./gl_Position.w; }`,
-      fragmentShader: "varying float a; uniform vec3 tint; void main(){ float k=max(0.,1.-length(gl_PointCoord*2.-1.)); gl_FragColor=vec4(vec3(1.,.45,.12)*k*a*1.6*tint,1.); }" }));
-    drift.frustumCulled = false; drift.renderOrder = 8; group.add(drift); this.drift = drift;
-    group.traverse(o => { o.frustumCulled = o !== drift; });
-    return group;
+    const whenHot = (from, power, make) => { const lit = { value: 0 }; hot.push({ from, power, lit, parts: make(lit) }); };
+    PLACES[where].build({ flat, cut, floor, mist, burn, shine, embers, snow, rain, lightning, whenHot, each: f => moving.push(f), heat: () => this.heat });
+    for (const g of [group, front]) g.traverse(o => { o.frustumCulled = !o.userData.air; });
+    return { where, group, front, hot, moving, drifting };
   }
 
   make(char, alt) { const f = new Fighter3D(char, alt, this.shadow); f.root.traverse(o => { if (o.isMesh && !o.renderOrder) o.renderOrder = 9; }); this.scene.add(f.root); for (const c of f.cast) this.yard.add(c); (this.fighters ??= []).push(f); return f; }
@@ -176,15 +209,17 @@ export class Stage {
     this.tint.value.setScalar((1 - dim) ** 1.6); shared.fill.value = fill / 0.62;
     if (flash) { shared.flashColor.value.set(flash.color).multiplyScalar(flash.power * 0.9); shared.flashAt.value.set(flash.x, 100 - flash.y * 0.4, 130).applyMatrix4(c.matrixWorldInverse); } else shared.flashColor.value.setScalar(0);
     this.time.value = clock / 60;
-    for (const [i, m] of this.mist.entries()) m.position.x = ((i * 1000 + clock * (0.25 + i * 0.12)) % 3000) - 700;
     for (const f of this.fighters || []) {
       const on = f.root.visible, thrown = on && this.quality >= 0.5; for (const c of f.cast) c.visible = thrown; // the soft spots under the feet stay on slow machines
       if (!on) continue;
       f.finish();
       if (thrown && f.cast.length) { f.root.updateMatrixWorld(true); for (const c of f.cast) c.matrix.copy(f.root.matrixWorld); }
     }
-    for (const b of this.blaze) { const k = Math.min(1, Math.max(0, (this.heat - b.from) * 5)); b.lit.value = k * 0.72; for (const p of b.parts) p.visible = k > 0.01; }
-    this.embers.value = 0.35 + 0.65 * this.heat; this.tall.value = this.back.height * H / (this.high || H);
+    this.embers.value = 0.35 + 0.65 * this.heat; this.tall.value = this.back.height * H / (this.high || H); this.tallFront.value = this.front[1] * H / (this.high || H);
+    const { hot, moving, drifting, front } = this.arena || { hot: [], moving: [], drifting: [] };
+    for (const [m, i, size] of drifting) m.position.x = (((i * 1000 + clock * (0.25 + i * 0.12)) % 3000) - 1500) * size + 800;
+    for (const b of hot) { const k = b.from ? Math.min(1, Math.max(0, (this.heat - b.from) * 5)) : 1; b.lit.value = k * b.power; for (const p of b.parts) p.visible = k > 0.01; }
+    for (const f of moving) f(this.time.value); if (front) front.visible = this.quality >= 0.5;
     const r = this.renderer;
     shared.screen.value.set(this.back.width, this.back.height); r.setRenderTarget(this.back); r.render(this.yard, c);
     shared.screen.value.set(...this.front); r.setRenderTarget(null); r.render(this.scene, c);

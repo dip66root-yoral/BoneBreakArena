@@ -1,6 +1,6 @@
 # Bonebreak Arena
 
-An original dark martial arts 1v1 fighting game for the browser: twelve 3D fighters, a burning temple courtyard, online play, and touch controls for phones. Made by Dip.
+An original dark martial arts 1v1 fighting game for the browser: twelve 3D fighters, three arenas, online play, and touch controls for phones. Made by Dip.
 
 ## Run it
 
@@ -24,6 +24,7 @@ To use another port: `PORT=4000 npm start` (Mac/Linux) or `$env:PORT=4000; npm s
 - **Try it alone:** open http://localhost:3000 in two browser windows side by side (a hidden tab pauses). Create a room in one and join with the code in the other.
 - **Same Wi-Fi:** find your computer's local address (`ipconfig` on Windows, `ipconfig getifaddr en0` on Mac, `hostname -I` on Linux). Your friend opens `http://THAT-ADDRESS:3000`. Allow Node through the firewall if asked.
 - **On a phone:** open the same address in the phone's browser. It can play against a computer online.
+- **Arenas:** the Blood Moon Temple, the Frozen Bridge and Thunder Peak. After both fighters are taken you choose where to fight. Online the player who made the room chooses, and a rematch stays in the same arena. The health bars and menus take on the colors of the arena. The arena changes nothing in the rules.
 - **Finishing moves:** when the blow that wins the match lands, the loser is left standing, dazed, and the announcer calls “End it!”. The winner has four seconds to press Special (H, or the Special button on a phone) for a scene of their own. Each of the twelve fighters has a different one. Not pressing it is fine too: the loser falls over by themselves.
 - **Again:** after a match, Rematch starts the same fight at once, and Change fighter goes back to the fighters. Online both players have to agree. The score between you stays on screen for as long as you keep playing, and wins in a row are counted from one opponent to the next. Leaving in the middle of a fight loses it.
 - **Over the internet:** put the folder on a host that keeps a Node server running, with `npm install` as the build command and `npm start` as the start command. The game uses the port the host provides.
@@ -90,10 +91,11 @@ A stick appears under your left thumb: slide to move, up to jump, down to crouch
 | `public/touch.js` | The stick and buttons on phones and tablets |
 | `public/entrances.js` | The five-second entrance of each fighter |
 | `public/finishers.js` | The finishing move of each fighter |
+| `public/places.js` | The three arenas: their layers, fires, snow, rain and lightning |
 | `public/fighters.js` | Loads the fighter models, colors them and moves them |
-| `public/stage.js` | The 3D courtyard, the camera and the automatic graphics quality |
-| `public/models/`, `public/arena/` | Finished fighter models and courtyard pictures, made by `tools/` |
-| `tools/` | Sculpts the fighters and draws the courtyard. Only needed to change how they look (see `tools/bake.mjs`) |
+| `public/stage.js` | The 3D world, the camera and the automatic graphics quality |
+| `public/models/`, `public/arena/` | Finished fighter models and arena pictures, made by `tools/` |
+| `tools/` | Sculpts the fighters and draws the arenas. Only needed to change how they look (see `tools/bake.mjs`) |
 | `public/audio-manager.js` | Plays and mixes the sounds: layered hits, combo pitch, K.O. slow motion, compressor and limiter |
 | `public/announcer.js` | The announcer. Plays the recordings in `public/voice/` (K.O., Perfect, Draw and the lines for Thor and Captain Winter are a computer voice made with Kokoro), and uses the browser's own speech for any line without one (see `HOW-TO.txt` there) |
 | `public/sounds.js` | Makes every sound effect from numbers, no recordings |
