@@ -1638,6 +1638,7 @@ function onSnapshot(msg) {
 
 const SCREENS = ["gate", "title", "menu", "room", "wait", "select", "place", "result", "pause"];
 let screen = "gate", level = 1;
+function chosen(button, on) { button.classList.toggle("on", on); button.setAttribute("aria-pressed", on); } // one of a few: seen and read out as picked
 
 function show(name) {
   screen = name;
@@ -1966,7 +1967,7 @@ document.addEventListener("pointerover", e => { const b = button(e); if (b && !b
 function setSound(on) {
   audio.mute(!on);
   if (!on) announcer.stop();
-  document.querySelectorAll("[data-sound]").forEach(b => b.classList.toggle("on", (b.dataset.sound === "on") === on));
+  document.querySelectorAll("[data-sound]").forEach(b => chosen(b, (b.dataset.sound === "on") === on));
 }
 // Says so on every screen when there is no sound, and moves the meter beside the sound setting
 function watchSound() {
@@ -1983,7 +1984,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]");
   if (b) return ACTIONS[b.dataset.act]();
   const l = e.target.closest("[data-level]");
-  if (l) { level = Number(l.dataset.level); document.querySelectorAll("[data-level]").forEach(x => x.classList.toggle("on", x === l)); }
+  if (l) { level = Number(l.dataset.level); document.querySelectorAll("[data-level]").forEach(x => chosen(x, x === l)); }
 });
 function joinRoom(code) {
   code = code.trim().toUpperCase();
@@ -2083,7 +2084,7 @@ let showSpeed = false;
 function setGraphics(mode) {
   try { localStorage.setItem("graphics", mode); } catch { /* not remembered, still works */ }
   world3d.setMode(mode); fit();
-  document.querySelectorAll("[data-graphics]").forEach(b => b.classList.toggle("on", b.dataset.graphics === mode));
+  document.querySelectorAll("[data-graphics]").forEach(b => chosen(b, b.dataset.graphics === mode));
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-graphics]"); if (b) setGraphics(b.dataset.graphics); });
 setGraphics(world3d.mode); setSound(true);

@@ -24,12 +24,12 @@
     <button id="full" hidden><svg viewBox="0 0 16 16"><path class="out" d="M1 6V1h5M10 1h5v5M15 10v5h-5M6 15H1v-5"/><path class="in" d="M6 1v5H1M15 6h-5V1M10 15v-5h5M1 10h5v5"/></svg><span>Full screen</span></button>
 
     <section id="gate" class="screen">
-      <p id="gateText"><span class="mouse">Click to start</span><span class="finger">Tap to start</span></p>
+      <p id="gateText" data-key="Click to start" data-tap="Tap to start">Click to start</p>
     </section>
 
     <section id="title" class="screen" hidden>
       <div class="logo"><b data-text="Bonebreak">Bonebreak</b><i data-text="Arena">Arena</i></div>
-      <button id="enter" data-act="enter"><span class="mouse">Press any key to enter</span><span class="finger">Tap to enter</span></button>
+      <button id="enter" data-act="enter" data-key="Press any key to enter" data-tap="Tap to enter">Press any key to enter</button>
       <p class="credit">Made by Dip</p>
     </section>
 
@@ -38,7 +38,7 @@
       <p id="credit" class="credit">Made by Dip</p>
       <nav>
         <button data-act="ai">Fight the computer</button>
-        <div class="choice" role="group" aria-label="Computer difficulty"><button data-level="0">Novice</button><button data-level="1" class="on">Adept</button><button data-level="2">Master</button></div>
+        <div class="choice" role="group" aria-label="Computer difficulty"><button data-level="0" aria-pressed="false">Novice</button><button data-level="1" class="on" aria-pressed="true">Adept</button><button data-level="2" aria-pressed="false">Master</button></div>
         <button data-act="local">Two players, one keyboard</button>
         <button data-act="quick">Quick match online</button>
         <button data-act="room">Play a friend online</button>
@@ -110,8 +110,8 @@
       <button class="solid dim" data-act="help">Controls and combos</button>
       <button class="solid dim" data-act="quit">Leave the fight</button>
       <div class="settings">
-        <div class="pick" role="group" aria-label="Graphics detail"><span>Graphics</span><button data-graphics="auto">Auto</button><button data-graphics="low">Low</button><button data-graphics="high">High</button></div>
-        <div class="pick" role="group" aria-label="Sound"><span>Sound</span><button data-sound="on">On</button><button data-sound="off">Off</button><i class="meter" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i></div>
+        <div class="choice" role="group" aria-label="Graphics detail"><span>Graphics</span><button data-graphics="auto">Auto</button><button data-graphics="low">Low</button><button data-graphics="high">High</button></div>
+        <div class="choice" role="group" aria-label="Sound"><span>Sound</span><button data-sound="on">On</button><button data-sound="off">Off</button><i class="meter" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i></div>
       </div>
       </div>
     </section>

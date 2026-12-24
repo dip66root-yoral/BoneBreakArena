@@ -10,7 +10,7 @@ const thumbs = {
 
   start(force) {
     this.on = force || (matchMedia("(pointer: coarse)").matches && navigator.maxTouchPoints > 0);
-    document.body.classList.toggle("touch", this.on); if (!this.on || this.ready) return; this.ready = true;
+    document.body.classList.toggle("touch", this.on); for (const el of document.querySelectorAll("[data-tap]")) el.textContent = this.on ? el.dataset.tap : el.dataset.key; // only the one prompt that fits if (!this.on || this.ready) return; this.ready = true;
     const pad = document.getElementById("touch"), zone = document.getElementById("stickZone"), ring = document.getElementById("stick"), knob = ring.firstElementChild, R = 52;
     // Where a finger is, counted the way the game is turned
     const at = e => (this.turned ? [e.clientY, innerWidth - e.clientX] : [e.clientX, e.clientY]);
