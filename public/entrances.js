@@ -128,18 +128,21 @@ const ENTRANCES = [
       if (during(t, 174, 192) || during(t, 194, 204) || during(t, 208, 212)) { const [x, y] = a.tip(70); for (let i = 0; i < 2; i++) a.bolt(a.x + (i ? 160 : -120), -700, x, y, 3); a.glow(x, y, 180, 1); } else if (during(t, 150, 236)) { const [x, y] = a.tip(62); a.glow(x, y, 70, 0.6); }
     },
   },
-  { // Captain Winter: walks up behind the shield while something pounds on it, plants it, sends it round the yard and catches it
-    call: 246, card: 92, camera: [[0, -230, -14, 1.75], [108, -10, -18, 2], [150, 20, -20, 1.75], [196, 110, -20, 1.4], [236, 10, -24, 1.8], [300, 60, -14, 1.6]],
-    keys: [[0, { ...STAND, lean: 20, head: 2, yaw: 24, n: [-14, 70], f: [64, 108], w: 222, h: 0.9 }, { x: -360 }], [104, { ...STAND, lean: 20, head: 2, yaw: 24, n: [-14, 70], f: [64, 108], w: 222, h: 0.9 }, { x: -20, walk: true, ease: "line" }],
-      [116, { lean: 8, yaw: 40, n: [90, 150], f: [50, 90], ...WIDE }, { x: -8 }], [123, { lean: 22, yaw: 20, n: [66, 70], f: [58, 98], ...WIDE, h: 0.78 }, { x: 0, ease: "in" }], [136, { lean: 6, yaw: 40, n: [90, 150], f: [50, 90], ...WIDE }], [143, { lean: 22, yaw: 20, n: [66, 70], f: [58, 98], ...WIDE, h: 0.78 }, { ease: "in" }],
-      [162, TECH.discus.wind], [170, TECH.discus.hit, { x: 14, ease: "in" }], [178, TECH.discus.past, { x: 16, ease: "out" }], [206, { ...STAND, yaw: 34, head: -4, n: [6, 20], f: [70, 84], w: 14, ...WIDE, h: 0.94 }, { x: 6 }], [221, { ...STAND, yaw: 40, n: [0, 20], f: [86, 92], w: 14, ...WIDE, h: 0.92 }], [227, { lean: -12, yaw: 30, n: [-10, 20], f: [54, 128], w: 10, N: -0.5, F: [0.34, 0.06], h: 0.88 }, { x: -6, ease: "out" }],
-      [246, { lean: 14, yaw: 30, n: [130, 176], f: [58, 100], ...WIDE }, { x: 0 }], [262, { lean: 14, yaw: 30, n: [126, 172], f: [58, 100], ...WIDE }], [298, GUARD]],
-    away: [170, 226],
-    events: [...[13, 26, 39, 52, 65, 78, 91, 104].map(t => [t, fx => { fx.sound("land", 0.9); fx.dust(3); }]), ...[34, 71].map(t => [t, fx => { fx.sound("blunt", 0.7); fx.sparks(14, 100); fx.shake(6); fx.ring(60, -100); fx.flash(240, 10); }]),
-      ...[123, 143].map(t => [t, fx => { fx.sound("blunt", 0.9); fx.sound("wood", 0.7); fx.sparks(16, 100); fx.ring(90, -100); fx.shake(8); fx.flash(300, 12); }]), [150, fx => fx.call()], [169, fx => { fx.strike(); fx.sound("whoosh", 2); }], [198, fx => { fx.sound("blunt", 0.5); }], [226, fx => { fx.sound("blunt", 1); fx.sound("thump", 0.8); fx.sparks(22, 104); fx.shake(12); fx.flash(420, 18); fx.dust(12, 7); }], [248, fx => { fx.sound("zap", 0.5); fx.flash(460, 18); fx.sparks(14, 210); }]],
+  { // Captain Winter: his shield gets here first. He runs in after it, vaults it as it bounces back, catches it behind him and brings it down
+    call: 238, card: 160, camera: [[0, -40, -30, 1.35], [44, 60, -30, 1.35], [92, -90, -30, 1.45], [118, 10, -30, 1.5], [152, 30, -24, 1.85], [200, 20, -24, 1.85], [226, 20, -20, 1.6], [300, 60, -14, 1.6]],
+    keys: [[0, { ...STAND, lean: 24, head: -12, n: [-20, 60], w: 210, f: [40, 110], h: 0.9 }, { x: -660 }], [46, { ...STAND, lean: 24, head: -12, n: [-20, 60], w: 210, f: [40, 110], h: 0.9 }, { x: -660 }], [88, { ...STAND, lean: 24, head: -12, n: [-20, 60], w: 210, f: [40, 110], h: 0.88 }, { x: -170, walk: true, ease: "line" }],
+      [93, { lean: 30, head: -16, yaw: 30, n: [-30, 40], w: 210, f: [-20, 60], N: -0.4, F: 0.42, h: 0.62 }, { x: -140, ease: "out" }], [105, { lean: 30, head: 20, yaw: 20, n: [60, 130], w: 210, f: [70, 140], ...TUCK, turn: 190 }, { x: -60, y: 150, ease: "out" }], [118, { lean: 34, yaw: 30, n: [40, 60], w: 210, f: [-30, 30], ...KNEEL, turn: 360 }, { x: 14, ease: "in" }],
+      [130, { lean: 22, head: -10, yaw: -30, n: [40, 90], w: 210, f: [-20, 40], ...KNEEL, h: 0.6, turn: 360 }, { x: 26, ease: "out" }], [146, { lean: 4, head: -14, yaw: -50, n: [30, 100], w: 210, f: [-70, -60], ...WIDE, turn: 360 }, { x: 28 }], [153, { lean: 10, head: -12, yaw: -56, n: [30, 100], w: 210, f: [-60, -50], ...WIDE, h: 0.8, turn: 360 }, { x: 40, ease: "out" }],
+      [168, { ...STAND, ...WIDE, yaw: 40, n: [66, 100], w: 210, f: [30, 90], turn: 360 }, { x: 34 }], [180, { ...STAND, ...WIDE, yaw: 44, n: [70, 104], w: 390, f: [40, 100], turn: 360 }], [192, { ...STAND, ...WIDE, yaw: 40, n: [66, 100], w: 570, f: [40, 100], turn: 360 }, { x: 26 }],
+      [208, { ...TECH.gatedrop.wind, w: 588, turn: 360 }, { x: 14, y: 60, ease: "out" }], [218, { ...TECH.gatedrop.hit, w: 576, turn: 360 }, { x: 10, ease: "in" }], [242, { ...TECH.gatedrop.past, w: 588, h: 0.5, turn: 360 }], [298, { w: 564, turn: 360 }, { x: 0 }]],
+    away: [0, 152],
+    events: [[2, fx => { fx.strike(); fx.sound("whoosh", 2); }], ...Array.from({ length: 20 }, (_, i) => [2 + i * 7, fx => fx.snow(3)]), ...[52, 60, 68, 76, 84].map(t => [t, fx => { fx.sound("land", 0.7); fx.dust(3); }]), [93, fx => { fx.sound("whoosh", 1.2); fx.dust(8, 5); }],
+      ...[[42, 0.9], [122, 0.8]].map(([t, v]) => [t, fx => { fx.sound("blunt", v); fx.shake(9); }]), [118, fx => { fx.sound("land", 1.2); fx.dust(12, 7); fx.shake(6); }], [152, fx => { fx.sound("blunt", 1); fx.sound("thump", 0.8); fx.sparks(24, 90); fx.flash(420, 16); fx.shake(10); }],
+      ...[176, 190].map(t => [t, fx => fx.sound("whoosh", 0.9)]), [218, fx => { fx.strike(); fx.sound("thump", 1.2); fx.sound("crunch", 0.7); fx.shake(22); fx.flash(800, 28); fx.floor(360); fx.floor(220); fx.snow(40); fx.sparks(40, 40); fx.dust(20, 10); }]],
     draw(t, a) {
-      if (during(t, 170, 227)) { const u = (t - 170) / 56, far = Math.sin(u * Math.PI); a.shield(a.x + (50 + 430 * far) * a.face, -112 - 90 * Math.sin(u * TAU) * (u < 0.5 ? 0.7 : 0.9), t * 0.6 * a.face); }
-      if (during(t, 244, 264)) { const [x, y] = a.tip(58); a.glow(x, y, 110, 0.9); for (let i = 0; i < 2; i++) a.bolt(x + 70 * Math.sin(t * 3 + i * 2), y - 60 * Math.cos(t * 2 + i), x, y, 1.8); }
+      if (t >= 152) return;
+      const path = [[0, -620, -190], [42, 330, -110], [104, -70, -64], [122, -330, -120], [152, -14, -128]], i = Math.max(1, path.findIndex(p => p[0] > t)), [p, q] = [path[i - 1], path[i]], u = rising(t, p[0], q[0]);
+      a.shield(a.home + (p[1] + (q[1] - p[1]) * u) * a.face, p[2] + (q[2] - p[2]) * u - 34 * Math.sin(u * Math.PI), t * 0.6 * a.face); // off one side of the arena, then off the other
     },
   },
 ];

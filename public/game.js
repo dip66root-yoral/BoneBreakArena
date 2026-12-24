@@ -35,7 +35,7 @@ const BONE = "#ece2d0", DISPLAY = '"Grenze Gotisch", Georgia, serif', BODY = '"S
 const LOOKS = [
   { card: "#c8463a", glow: "#ff5a45" }, { card: "#4fae78", glow: "#5fe39a" }, { card: "#e8743b", glow: "#ff8a35" }, { card: "#9a76c9", glow: "#b98cff" }, { card: "#7fb8d6", glow: "#9be4ff" },
   { card: "#c9a02f", glow: "#ffc94a" }, { card: "#6f8fe0", glow: "#a9c8ff" }, { card: "#b0563a", glow: "#ff7a50" }, { card: "#9fb23f", glow: "#c4e05a" }, { card: "#e0862f", glow: "#ffa23a" },
-  { card: "#5aa6c9", glow: "#8fdcff" }, { card: "#a9a14e", glow: "#ffd76a" },
+  { card: "#5aa6c9", glow: "#8fdcff" }, { card: "#3f74cf", glow: "#74b4ff" },
 ];
 const world3d = new Stage($("world"));
 
@@ -367,7 +367,7 @@ const IDLE = [
   [6, -2, 26, 72, -34, 30, -16, -30, 24, 2, 104, 0, 38, 14],
   [10, -6, 24, 88, 64, 104, -28, -56, 38, -8, 122, 0, 48, 26],
   [14, -10, 26, 84, 50, 96, -26, -42, 36, -6, 140, 0, 42, 28],
-  [14, -8, -22, 66, 56, 104, -28, -50, 40, -6, 226, 0, 30, 22],
+  [16, -10, 26, 124, 68, 112, -32, -60, 46, -12, 204, 0, 40, 26],
 ];
 const POSE = {
   crouch: [24, -14, 74, 160, 66, 156, 20, -84, 84, -22, 172, 0, 30, 14],
@@ -448,7 +448,7 @@ function targetPose(f, clock, v) {
 }
 
 // How each fighter carries themselves: [pace, how far they shift their weight, how loose their hands are]
-const MANNER = [[0.9, 3.2, 0.8], [0.8, 2.6, 1.3], [0.62, 4.6, 0.8], [1.25, 4.2, 1], [0.9, 3, 0.9], [1.35, 5, 1.8], [1, 3.4, 1], [0.72, 4.4, 0.8], [0.8, 2.4, 0.9], [1.15, 4.4, 1.5], [0.76, 4, 0.9], [0.92, 2.8, 0.7]];
+const MANNER = [[0.9, 3.2, 0.8], [0.8, 2.6, 1.3], [0.62, 4.6, 0.8], [1.25, 4.2, 1], [0.9, 3, 0.9], [1.35, 5, 1.8], [1, 3.4, 1], [0.72, 4.4, 0.8], [0.8, 2.4, 0.9], [1.15, 4.4, 1.5], [0.76, 4, 0.9], [1.08, 3.8, 1]];
 
 /*
  * Keeps the feet on the ground. A foot that carries weight stays exactly where it was put while the
@@ -715,9 +715,9 @@ function shieldPicture() {
   const c = (shieldArt = document.createElement("canvas")); c.width = c.height = 192; const g = c.getContext("2d"); g.translate(96, 96); g.scale(2.35, 2.35);
   const six = (w, h, t) => { g.beginPath(); for (const [x, y] of [[0, h], [w * 0.5, h * 0.97], [w, t], [w * 0.86, -h * 0.3], [w * 0.4, -h * 0.78], [0, -h], [-w * 0.4, -h * 0.78], [-w * 0.86, -h * 0.3], [-w, t], [-w * 0.5, h * 0.97]]) g.lineTo(x, -y); g.closePath(); };
   const metal = (a, b, d) => { const k = g.createLinearGradient(-24, -30, 24, 34); k.addColorStop(0, a); k.addColorStop(0.45, b); k.addColorStop(1, d); return k; };
-  g.fillStyle = metal("#f0d08a", "#a97f38", "#4e3717"); six(26, 37, 20); g.fill(); g.fillStyle = metal("#66704f", "#383f2b", "#191d13"); six(21.6, 32, 17.5); g.fill();
-  g.fillStyle = metal("#f0d08a", "#b98d42", "#6b4c20"); g.beginPath(); for (const [x, y] of [[-8, -12], [8, -12], [6.6, 8], [9, 11], [9, 20], [5, 20], [5, 16], [2, 16], [2, 20], [-2, 20], [-2, 16], [-5, 16], [-5, 20], [-9, 20], [-9, 11], [-6.6, 8]]) g.lineTo(x, -y); g.fill();
-  g.beginPath(); for (const [x, y] of [[0, -27], [8, -17], [0, -21], [-8, -17]]) g.lineTo(x, -y); g.fill(); g.fillStyle = "#fff0b8"; g.fillRect(-3, 2, 6, 9);
+  g.fillStyle = metal("#eef4fb", "#9fb0c4", "#3c4a5e"); six(26, 37, 20); g.fill(); g.fillStyle = metal("#4b86dc", "#234f9f", "#0f2450"); six(21.6, 32, 17.5); g.fill();
+  g.fillStyle = metal("#f4f8fd", "#b4c3d4", "#5f7088"); g.beginPath(); for (const [x, y] of [[-8, -12], [8, -12], [6.6, 8], [9, 11], [9, 20], [5, 20], [5, 16], [2, 16], [2, 20], [-2, 20], [-2, 16], [-5, 16], [-5, 20], [-9, 20], [-9, 11], [-6.6, 8]]) g.lineTo(x, -y); g.fill();
+  g.beginPath(); for (const [x, y] of [[0, -27], [8, -17], [0, -21], [-8, -17]]) g.lineTo(x, -y); g.fill(); g.fillStyle = "#cfe8ff"; g.fillRect(-3, 2, 6, 9);
   return c;
 }
 

@@ -556,37 +556,38 @@ export const DESIGNS = [
       { at: "pelvis", x: -11, y: 4, z: 0, n: 8, step: 7.4, wide: 15, color: mat("#5d5650", "fur"), side: -1 },
     ],
   },
-  { // Keeper of the Gate: a gate guard's plate in olive and brass, and a helm that has turned a few blades
-    torso: 55, neck: 16, arm: 29, fore: 28, thigh: 44, shin: 43, sw: 21.5, hw: 9.2, m: 1.2, second: "#ffd35a",
-    skin: mat("#a87d62", "skin", 0.5), glow: "#ffd76a", weapon: "thunderhammer",
-    face: { iris: "#6b7f52", brows: mat("#4a3a2a", "fur", 0.95), jaw: 1.2, nose: 1.05, stubble: 0.8, ink: "#6b3a30", paint: "if(p.x>3.) ink=line(p.z-2.6-(p.y+1.)*.3,.24)*step(-5.,p.y)*step(p.y,-1.)*.8;" },
+  { // Keeper of the Gate: a gate guard's plate in winter blue and bright steel, white fur at the neck, and a helm that has turned a few blades
+    torso: 55, neck: 16, arm: 29, fore: 28, thigh: 44, shin: 43, sw: 21.5, hw: 9.2, m: 1.2, second: "#8cc4ff",
+    skin: mat("#a87d62", "skin", 0.5), glow: "#74b4ff", weapon: "thunderhammer",
+    face: { iris: "#5f8fc4", brows: mat("#4a3a2a", "fur", 0.95), jaw: 1.2, nose: 1.05, stubble: 0.8, ink: "#6b3a30", paint: "if(p.x>3.) ink=line(p.z-2.6-(p.y+1.)*.3,.24)*step(-5.,p.y)*step(p.y,-1.)*.8;" },
     body(c, o, r) {
-      const olive = mat("#434a33", "cloth", 0.8), plate = mat("#565f4a", "metal", 0.5, 0.65), brass = mat("#b08a42", "metal", 0.36, 0.85), strap = mat("#3b2a1d", "leather", 0.65);
+      const cloth = mat("#1b3468", "cloth", 0.8), plate = mat("#2c5cae", "metal", 0.5, 0.65), steel = mat("#b9c6d6", "metal", 0.36, 0.85), strap = mat("#20242e", "leather", 0.65);
       const { leg, arm } = measure(o, r), T = o.torso;
-      kit.pants(c, o, r, olive, 2.4, 1.14); kit.boots(c, o, r, strap, dark, 1.22);
-      c.garment(plate, (x, y, z) => 3.6 + Math.max(0, x) * 0.12, (x, y, z) => Math.max(Math.abs((leg(x, y, z) - 1.46) * o.shin) - 14, -x - 2)); c.garment(brass, 5.4, (x, y, z) => Math.max(Math.min(Math.abs(leg(x, y, z) - 1.14), Math.abs(leg(x, y, z) - 1.77)) * o.shin - 1.2, -x - 2)); c.garment(plate, 6.6, (x, y, z) => Math.max(Math.abs(leg(x, y, z) - 1.0) * 43 - 5, 2 - x)); // greaves
-      c.garment(olive, 1.3, (x, y, z) => Math.max(-0.2 - arm(x, y, z), arm(x, y, z) - 1.2) * 28); // quilted sleeves
-      kit.vest(c, o, r, olive, 1.4, { low: 2, arm: 0 });
+      kit.pants(c, o, r, cloth, 2.4, 1.14); kit.boots(c, o, r, strap, dark, 1.22);
+      c.garment(plate, (x, y, z) => 3.6 + Math.max(0, x) * 0.12, (x, y, z) => Math.max(Math.abs((leg(x, y, z) - 1.46) * o.shin) - 14, -x - 2)); c.garment(steel, 5.4, (x, y, z) => Math.max(Math.min(Math.abs(leg(x, y, z) - 1.14), Math.abs(leg(x, y, z) - 1.77)) * o.shin - 1.2, -x - 2)); c.garment(plate, 6.6, (x, y, z) => Math.max(Math.abs(leg(x, y, z) - 1.0) * 43 - 5, 2 - x)); // greaves
+      c.garment(cloth, 1.3, (x, y, z) => Math.max(-0.2 - arm(x, y, z), arm(x, y, z) - 1.2) * 28); // quilted sleeves
+      kit.vest(c, o, r, cloth, 1.4, { low: 2, arm: 0 });
       c.garment(plate, (x, y, z) => 3.1 + Math.max(0, 1.4 - Math.abs(z) * 0.22) * (x > 0 ? 1 : 0), (x, y, z) => Math.max(T * 0.42 - y - Math.max(0, 5 - Math.abs(z)) * 0.7, y - T * 0.93, Math.abs(z) - o.sw + 4.5)); // breastplate with a keel
-      c.garment(brass, 3.7, (x, y, z) => Math.max(Math.abs(y - T * 0.43 + Math.max(0, 5 - Math.abs(z)) * 0.7) - 1.1, Math.abs(z) - o.sw + 5));
+      c.garment(steel, 3.7, (x, y, z) => Math.max(Math.abs(y - T * 0.43 + Math.max(0, 5 - Math.abs(z)) * 0.7) - 1.1, Math.abs(z) - o.sw + 5));
       for (const q of [13, 18.5]) c.garment(plate, 2.6 - (q > 14 ? 0.3 : 0), (x, y, z) => Math.abs(y - q) - 2.1); // belly lames
       c.garment(strap, 4.3, (x, y, z) => Math.abs(y - T * 0.62 - z * 0.75) - 1.9 + (y > T * 0.94 || y < 12 ? 9 : 0)); // the strap the shield hangs from
-      kit.belt(c, o, strap, brass, 6, 3.4); kit.pauldron(c, o, plate, brass, 1.12, 3); kit.bracers(c, o, r, plate, brass, 1.16, 1.94);
+      kit.belt(c, o, strap, steel, 6, 3.4); kit.pauldron(c, o, plate, steel, 1.12, 3); kit.bracers(c, o, r, plate, steel, 1.16, 1.94);
       c.layer(plate, 2).add(B.neck, (x, y, z) => Math.max(egg([-0.5, T, 0], [9.4, 5.5, 10.4])(x, y, z), -egg([1, T + 4, 0], [7.4, 7, 7.6])(x, y, z)), { both: false });
+      c.layer(mat("#cfd8e2", "fur", 0.95), 3).add(B.neck, (x, y, z) => Math.max(egg([-3, T - 1.5, 0], [12.5, 5.6, 17])(x, y, z), -egg([2, T + 3, 0], [8, 9, 8.4])(x, y, z), x - 5), { both: false }); // wolf's fur over the shoulders
     },
     head(c) {
-      const plate = mat("#565f4a", "metal", 0.45, 0.7), brass = mat("#b08a42", "metal", 0.34, 0.85);
+      const plate = mat("#2c5cae", "metal", 0.45, 0.7), steel = mat("#b9c6d6", "metal", 0.34, 0.85);
       face(c, this.skin, this.face); scalp(c, mat("#3a2c20", "fur", 0.95), { grow: 0.7 });
       const shell = (x, y, z) => egg([-1.6, 3.8, 0], [12, 11, 9.8])(x, y, z), inside = (x, y, z) => -egg([-1.6, 3.4, 0], [10.9, 10, 8.7])(x, y, z), brow = (x, y) => 5.2 - y - Math.min(0, x) * 0.2;
       c.layer(plate, 0.5).add(B.head, (x, y, z) => Math.max(shell(x, y, z), inside(x, y, z), x > 0 ? brow(x, y) : -7 - y), { both: false })
         .add(B.head, (x, y, z) => Math.max(egg([1.6, -3.2, 7.4], [4.4, 7.4, 1.3])(x, y, z), 0.6 - x * 0.2 - 2), { melt: 1 }); // cheek plates
-      const trim = c.layer(brass, 0.4);
+      const trim = c.layer(steel, 0.4);
       trim.add(B.head, (x, y, z) => Math.max(egg([-1.6, 3.8, 0], [12.8, 11.8, 10.6])(x, y, z), inside(x, y, z), Math.abs(y - 5.8 + x * 0.02) - 0.95, -x), { both: false });
       trim.add(B.head, (x, y, z) => Math.max(egg([-1.6, 3.8, 0], [13.8, 13.2, 10])(x, y, z), inside(x, y, z), Math.abs(z) - 1.1, 5 - y), { both: false }); // low ridge from brow to neck
     },
     cloth: [
-      { at: "pelvis", x: 11, y: 3, z: 0, n: 7, step: 7.2, wide: 8, color: mat("#6e2f1c"), side: 1, trim: gold }, { at: "pelvis", x: -10.5, y: 3, z: 0, n: 8, step: 7.2, wide: 13, color: mat("#434a33"), side: -1 },
-      { at: "neck", x: -5, y: -4, z: -4, n: 9, step: 6.4, wide: 5.4, color: mat("#6e2f1c"), float: 0.7 }, // a rust-red scarf
+      { at: "pelvis", x: 11, y: 3, z: 0, n: 7, step: 7.2, wide: 8, color: mat("#1f3f80"), side: 1, trim: mat("#b9c6d6", "metal", 0.36, 0.85) }, { at: "pelvis", x: -10.5, y: 3, z: 0, n: 8, step: 7.2, wide: 13, color: mat("#1b3468"), side: -1 },
+      { at: "neck", x: -5, y: -4, z: -4, n: 9, step: 6.4, wide: 5.4, color: mat("#d5dfea"), float: 0.7 }, // a white scarf
     ],
   },
 ];
@@ -782,22 +783,22 @@ export function weaponMesh(kind, material) {
     for (const z of [-1, 1]) put(horn([[-2, 66, 0], [-13, 70, z * 5], [-20, 80, z * 7]], 3, steelB, 14), steelB); // two spikes at the back, like a stag beetle's jaws
     put(new THREE.CylinderGeometry(4.8, 4.8, 28, 8), gold, 63); put(new THREE.ConeGeometry(3.4, 13, 8), steelB, 90);
   } else if (kind === "thunderhammer") { // Captain Winter: a siege hammer with a storm shut inside its cage
-    const brass = mat("#b08a42", "metal", 0.34, 0.85), storm = mat("#ffd76a", "glow", 0.35, 0, 1.7), dull = mat("#4b5148", "metal", 0.5, 0.75);
-    rod(1.8, 2, -18, 54, wood); rod(2.5, 2.5, -13, 8, dark); for (const y of [-15, 10, 34]) ring(2.7, y, brass, 1); put(new THREE.SphereGeometry(3.4, 12, 10), brass, -20);
+    const steel = mat("#b9c6d6", "metal", 0.34, 0.85), storm = mat("#8cc4ff", "glow", 0.35, 0, 1.7), dull = mat("#3a4660", "metal", 0.5, 0.75);
+    rod(1.8, 2, -18, 54, wood); rod(2.5, 2.5, -13, 8, dark); for (const y of [-15, 10, 34]) ring(2.7, y, steel, 1); put(new THREE.SphereGeometry(3.4, 12, 10), steel, -20);
     const turn = [0, 0, Math.PI / 2]; put(new THREE.CylinderGeometry(6.4, 6.4, 16, 8), storm, 58, turn);
-    for (const s of [-1, 1]) { put(new THREE.CylinderGeometry(s > 0 ? 11.5 : 9.6, s > 0 ? 9.6 : 11.5, 10, 8), dull, 58, turn, s * 13); put(new THREE.TorusGeometry(10.4, 1.2, 6, 8), brass, 58, [0, Math.PI / 2, 0], s * 8.4); put(new THREE.TorusGeometry(11.3, 1.1, 6, 8), brass, 58, [0, Math.PI / 2, 0], s * 17.6); put(new THREE.ConeGeometry(7, 5, 4), dull, 58, [0, 0, -s * Math.PI / 2], s * 20); }
-    for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; put(new THREE.BoxGeometry(17, 2.2, 2.2), brass, 58 + Math.cos(a) * 8.6, null, 0, Math.sin(a) * 8.6); }
-    put(new THREE.CylinderGeometry(4, 3, 6, 8), brass, 47); put(new THREE.ConeGeometry(2.8, 9, 6), brass, 73);
+    for (const s of [-1, 1]) { put(new THREE.CylinderGeometry(s > 0 ? 11.5 : 9.6, s > 0 ? 9.6 : 11.5, 10, 8), dull, 58, turn, s * 13); put(new THREE.TorusGeometry(10.4, 1.2, 6, 8), steel, 58, [0, Math.PI / 2, 0], s * 8.4); put(new THREE.TorusGeometry(11.3, 1.1, 6, 8), steel, 58, [0, Math.PI / 2, 0], s * 17.6); put(new THREE.ConeGeometry(7, 5, 4), dull, 58, [0, 0, -s * Math.PI / 2], s * 20); }
+    for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; put(new THREE.BoxGeometry(17, 2.2, 2.2), steel, 58 + Math.cos(a) * 8.6, null, 0, Math.sin(a) * 8.6); }
+    put(new THREE.CylinderGeometry(4, 3, 6, 8), steel, 47); put(new THREE.ConeGeometry(2.8, 9, 6), steel, 73);
   } else if (kind === "towershield") { // Captain Winter's other arm. Its face looks along +x: a long six-sided shield with a gate tower on it
-    const field = mat("#46503a", "metal", 0.5, 0.6), brass = mat("#b08a42", "metal", 0.34, 0.85), rust = mat("#6e2f1c", "metal", 0.6, 0.5);
+    const field = mat("#23509f", "metal", 0.5, 0.6), steel = mat("#b9c6d6", "metal", 0.34, 0.85), back = mat("#20242e", "metal", 0.6, 0.5);
     const face = (draw, m, x, depth, bevel = 0.6) => { const s = new THREE.Shape(); draw(s); const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1 }); const q = geo.attributes.position; for (let i = 0; i < q.count; i++) q.setZ(i, q.getZ(i) - (q.getX(i) / 25) ** 2 * 4.5); geo.computeVertexNormals(); geo.rotateY(Math.PI / 2); return put(geo, m, 0, null, x); };
     const six = (s, w, h, t) => { s.moveTo(0, h); s.lineTo(w * 0.5, h * 0.97); s.lineTo(w, t); s.lineTo(w * 0.86, -h * 0.3); s.lineTo(w * 0.4, -h * 0.78); s.lineTo(0, -h); s.lineTo(-w * 0.4, -h * 0.78); s.lineTo(-w * 0.86, -h * 0.3); s.lineTo(-w, t); s.lineTo(-w * 0.5, h * 0.97); s.closePath(); };
-    face(s => six(s, 25, 36, 20), brass, -2, 1.6, 1.1); face(s => six(s, 21.6, 32, 17.5), field, 0.4, 1.2);
-    face(s => { s.moveTo(0, -27); s.lineTo(8, -17); s.lineTo(0, -21); s.lineTo(-8, -17); s.closePath(); }, brass, 1.6, 1);
-    face(s => { s.moveTo(-8, -12); s.lineTo(8, -12); s.lineTo(6.6, 8); s.lineTo(9, 11); s.lineTo(9, 20); s.lineTo(5, 20); s.lineTo(5, 16); s.lineTo(2, 16); s.lineTo(2, 20); s.lineTo(-2, 20); s.lineTo(-2, 16); s.lineTo(-5, 16); s.lineTo(-5, 20); s.lineTo(-9, 20); s.lineTo(-9, 11); s.lineTo(-6.6, 8); s.closePath(); }, brass, 1.6, 1.4); // the tower
-    face(s => { s.moveTo(-3, -11); s.lineTo(3, -11); s.lineTo(3, -3); s.quadraticCurveTo(0, 2, -3, -3); s.closePath(); }, mat("#ffd76a", "glow", 0.4, 0, 1), 2.8, 1); // light in its gate
-    for (const [y, z] of [[29, 9], [29, -9], [15, 20], [15, -20], [-8, 18.6], [-8, -18.6], [-23, 9.4], [-23, -9.4]]) put(new THREE.SphereGeometry(1.7, 8, 6), brass, y, null, 1.8 - (z / 25) ** 2 * 4.5, z);
-    put(new THREE.BoxGeometry(3, 5, 16), rust, 0, null, -5);
+    face(s => six(s, 25, 36, 20), steel, -2, 1.6, 1.1); face(s => six(s, 21.6, 32, 17.5), field, 0.4, 1.2);
+    face(s => { s.moveTo(0, -27); s.lineTo(8, -17); s.lineTo(0, -21); s.lineTo(-8, -17); s.closePath(); }, steel, 1.6, 1);
+    face(s => { s.moveTo(-8, -12); s.lineTo(8, -12); s.lineTo(6.6, 8); s.lineTo(9, 11); s.lineTo(9, 20); s.lineTo(5, 20); s.lineTo(5, 16); s.lineTo(2, 16); s.lineTo(2, 20); s.lineTo(-2, 20); s.lineTo(-2, 16); s.lineTo(-5, 16); s.lineTo(-5, 20); s.lineTo(-9, 20); s.lineTo(-9, 11); s.lineTo(-6.6, 8); s.closePath(); }, steel, 1.6, 1.4); // the tower
+    face(s => { s.moveTo(-3, -11); s.lineTo(3, -11); s.lineTo(3, -3); s.quadraticCurveTo(0, 2, -3, -3); s.closePath(); }, mat("#8cc4ff", "glow", 0.4, 0, 1), 2.8, 1); // light in its gate
+    for (const [y, z] of [[29, 9], [29, -9], [15, 20], [15, -20], [-8, 18.6], [-8, -18.6], [-23, 9.4], [-23, -9.4]]) put(new THREE.SphereGeometry(1.7, 8, 6), steel, y, null, 1.8 - (z / 25) ** 2 * 4.5, z);
+    put(new THREE.BoxGeometry(3, 5, 16), back, 0, null, -5);
   } else {
     const ice = kind === "ice", s = new THREE.Shape(), L = ice ? 74 : 84, w = ice ? 5 : 1.7;
     s.moveTo(-w * 0.8, 0);

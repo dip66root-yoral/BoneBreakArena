@@ -8,7 +8,7 @@ const FLAME = { w: 128, h: 192, across: 6, count: 24 }, BURST = { w: 128, h: 128
 // Whose fire is not orange. Dark, middle and light, from the edge of the flame to its heart.
 const OWN_FIRE = {
   1: ["#06381c", "#2fd07c", "#eafff0"], 3: ["#2a0b52", "#a35cff", "#f6eaff"], 4: ["#07304e", "#4fc3ff", "#f2fcff"],
-  6: ["#101c5c", "#7f9cff", "#f4f7ff"], 8: ["#2c3204", "#b5d62e", "#fbffd8"], 10: ["#0a2f5e", "#5cc4ff", "#f6fdff"], 11: ["#4a3204", "#ffc83a", "#fffbe0"],
+  6: ["#101c5c", "#7f9cff", "#f4f7ff"], 8: ["#2c3204", "#b5d62e", "#fbffd8"], 10: ["#0a2f5e", "#5cc4ff", "#f6fdff"], 11: ["#0a2466", "#4f92ff", "#f0f7ff"],
 };
 const fireSheets = { flame: {}, burst: {} };
 
