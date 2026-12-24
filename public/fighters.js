@@ -123,6 +123,9 @@ void main(){
     vec4 tiny=texture(noise,vRest*.27);
   #endif
  
+  #ifdef TOON
+    big=small=tiny=vec4(.5); // a cartoon has no pores and no dirt
+  #endif
   float grime=big.r*.65+small.r*.35, height=small.r*.6+small.g*.4, deep=.5, lava=0., fold=max(-vBend,0.), edge=max(vBend,0.), shadeIn=.6;
   vec3 col=vTone.rgb*vTone.rgb; float rough=vSurf.x, metal=vSurf.y, shine=.5;
   if(kind==0){ // skin: blotches, pores, a film of sweat
@@ -197,6 +200,13 @@ void main(){
   float lit=pow(1.-facing,3.)*smoothstep(-.55,.35,n.y+abs(n.x)*.6);
   out3+=lit*mix(vec3(.26,.36,.6),vec3(1.4,.42,.22)*lamp[1],smoothstep(-.35,.25,n.x+n.y*.35))*(.16+col*1.7)*mix(ao,1.,.4);
   if(kind==0) out3+=col*vec3(.10,.022,.012)*(1.-facing);
+  #ifdef TOON // drawn like a cartoon: flat colors, one hard shadow, one hard light along the edge
+    vec3 paint=pow(vTone.rgb*vTone.rgb,vec3(.86))*1.12*alt; if(kind==11||vFace.z>.01) paint=col;
+    float day=smoothstep(.10,.14,bare)*step(.25,vTone.a), top=smoothstep(.70,.73,bare);
+    out3=paint*(mix(vec3(.30,.36,.50),vec3(1.05,.98,.86),day)+top*.28)*(.55+.45*min(dot(lamp[0]+lamp[3],vec3(.17)),1.2));
+    out3+=paint*flashColor*(.5/(1.+far*far*.00006))+(paint*.9+.1)*vec3(1.,.62,.45)*lamp[1]*step(.62,1.-facing)*smoothstep(.1,.16,back)*.7;
+    if(kind==3) out3+=vec3(.75)*step(.93,s1);
+  #endif
   out3+=col*vSurf.z+lava*second*(1.5+.5*sin(clock*2.+vRest.y*.09)); if(kind==5) out3+=col*.16;
   out3=mix(out3,tint*(.5+1.6*pow(1.-facing,2.5))+out3*.35,tintAmount); out3=mix(out3,vec3(1.,.8,.62),flash);
   gl_FragColor=vec4(out3,1.);
@@ -210,12 +220,24 @@ function material(d, face, alt, cloth) {
   if (!blank) { blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.needsUpdate = true; }
   const c = x => ({ value: new THREE.Color(x) });
   return new THREE.ShaderMaterial({
-    vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: { ...(cloth && { CLOTH: "" }), ...(options.lite && { LITE: "" }) }, side: cloth ? THREE.DoubleSide : THREE.FrontSide,
+    vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: { ...(d.toon && { TOON: "" }), ...(cloth && { CLOTH: "" }), ...(options.lite && { LITE: "" }) }, side: cloth ? THREE.DoubleSide : THREE.FrontSide,
     transparent: true, blending: THREE.NoBlending, // solid, but drawn after the courtyard's layers
     uniforms: { ...shared, faceMap: { value: face || blank }, second: c(alt && d.lava ? "#2aa8ff" : alt ? "#e8e0d0" : d.second), alt: { value: alt ? new THREE.Color("#8fb0e8").lerp(new THREE.Color("#fff"), 0.15) : new THREE.Color(1, 1, 1) },
       tint: c("#000"), tintAmount: { value: 0 }, flash: { value: 0 }, clock: { value: 0 }, worn: { value: 0 }, mood: { value: new THREE.Vector2() } },
   });
 }
+
+// The ink line around a cartoon fighter: the same body, a little thicker, black, and seen only from the inside
+const inkLine = () => new THREE.ShaderMaterial({
+  side: THREE.BackSide, transparent: true, blending: THREE.NoBlending,
+  vertexShader: `
+    #include <skinning_pars_vertex>
+    void main(){
+      #include <skinbase_vertex>
+      mat4 bones=bindMatrixInverse*(skinWeight.x*boneMatX+skinWeight.y*boneMatY+skinWeight.z*boneMatZ+skinWeight.w*boneMatW)*bindMatrix;
+      vec4 p=bones*vec4(position,1.); p.xyz+=normalize(mat3(bones)*normal)*.85; gl_Position=projectionMatrix*modelViewMatrix*vec4(p.xyz,1.); }`,
+  fragmentShader: "void main(){ gl_FragColor=vec4(.004,.012,.007,1.); }",
+});
 
 // The shadow a fighter throws on the floor: the same body, pressed flat along the light. The stencil lets every
 // spot be darkened once, however many parts of the body lie over it.
@@ -311,6 +333,7 @@ export class Fighter3D {
     const mesh = new THREE.SkinnedMesh(body, this.materials[0]);
     mesh.bind(new THREE.Skeleton(this.bones, rest.map(m => m.clone().invert())), new THREE.Matrix4());
     mesh.frustumCulled = false; this.root.add(mesh);
+    if (d.toon) { const line = new THREE.SkinnedMesh(body, inkLine()); line.bind(mesh.skeleton, new THREE.Matrix4()); line.frustumCulled = false; this.root.add(line); }
     this.pose3 = { p: BONES.map(() => V()), m: BONES.map(() => new THREE.Matrix4()), q: new THREE.Quaternion(), q2: new THREE.Quaternion() };
     if (d.cloth.length) this.root.add((this.cloth = new Cloth(d.cloth, this.materials[1])).mesh);
     this.cast = []; // shadows, drawn with the courtyard

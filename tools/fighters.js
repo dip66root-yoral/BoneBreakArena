@@ -630,8 +630,8 @@ export const DESIGNS = [
     ],
   },
   { // Mage from Beyond: tall, thin and calm, from a sky with other stars in it. Deep green robes with pearl, bright green skin, and green light
-    torso: 56, neck: 21, arm: 30, fore: 31, thigh: 45, shin: 46, sw: 16.4, hw: 7.8, m: 0.84, second: "#3dff8c",
-    skin: mat("#43b24a", "skin", 0.42), glow: "#4dff92", weapon: "orrery",
+    torso: 56, neck: 21, arm: 30, fore: 31, thigh: 45, shin: 46, sw: 16.4, hw: 7.8, m: 0.84, second: "#3dff8c", toon: true,
+    skin: mat("#4fd04a", "skin", 0.42), glow: "#4dff92", weapon: "orrery",
     body(c, o, r) {
       const pearl = mat("#2a6a45"), plum = mat("#10291b"), shell = mat("#efe8da", "metal", 0.32, 0.35), light = mat("#4dff92", "glow", 0.35, 0, 1.4);
       const { arm, leg } = measure(o, r), T = o.torso;
@@ -650,8 +650,10 @@ export const DESIGNS = [
       s.add(B.head, egg([-3.6, 5.4, 0], [13, 10.4, 9], [0.9, 0.42, 0]), one).add(B.head, egg([-12, 12.4, 0], [9.4, 6.6, 6.8], [0.8, -0.6, 0]), one); // a long skull, drawn up and back
       s.add(B.head, cone([2.6, 0, 0], [5.4, -9.6, 0], 7, 2.6), one).add(B.neck, cone([-2, -20, 0], [-1, -4, 0], 4.6, 4.4), one);
       s.add(B.head, cone([7, 6.6, 2], [3, 9, 8], 1.5, 0.9), { melt: 2 }).add(B.head, cone([4, -1.6, 5.4], [-1, 1.6, 8], 1.6, 1), { melt: 2 }); // brow and cheekbone
-      s.cut(egg([9, 1.8, 4.4], [3.4, 3, 4], [0.3, 0.5, 1]), 1.2); s.cut((x, y, z) => Math.max(Math.abs(y + 6.4 + Math.abs(z) * 0.18) - 0.24, Math.abs(z) - 2.6, 4 - x), 0.3);
-      c.layer(mat("#fff0b0", "glow", 0.2, 0, 0.85)).add(B.head, egg([6.6, 1.9, 4.2], [2.6, 2, 3.6], [0.3, 0.5, 1])); // two wide eyes full of light
+      s.cut(egg([9, 2, 4.6], [3.6, 3.8, 4.4], [0.3, 0.5, 1]), 1.2); s.cut((x, y, z) => Math.max(Math.abs(y + 6.4 + Math.abs(z) * 0.18) - 0.24, Math.abs(z) - 2.6, 4 - x), 0.3);
+      c.layer(mat("#fff0b0", "glow", 0.2, 0, 0.85)).add(B.head, egg([6.8, 2, 4.5], [3.2, 3.3, 4.2], [0.3, 0.5, 1])); // two big round eyes, as in a cartoon
+      c.layer(mat("#06140b", "leather", 0.3)).add(B.head, egg([9.7, 2, 5], [0.9, 1.9, 1.2], [0.3, 0.5, 1]));
+      c.layer(mat("#1d7038", "skin", 0.4)).add(B.head, cone([10.4, 3.5, 1.2], [6.6, 7, 9], 1.5, 1.2)); // and a heavy brow, because he means it
       c.layer(gold, 0.6).add(B.head, cone([9, 7.6, 0], [2, 15, 0], 0.9, 0.7), one).add(B.head, hoop([-3, 10, 0], 12.4, 9.6, 0.7, 0.4), one);
       c.layer(mat("#4dff92", "glow", 0.3, 0, 1.6)).add(B.head, egg([9.4, 9, 0], [1.4, 2.4, 1.6]), one); // and a stone between them
     },

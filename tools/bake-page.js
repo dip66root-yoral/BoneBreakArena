@@ -86,7 +86,7 @@ export async function fighter(i) {
 export function details() {
   return DESIGNS.map(d => {
     const { torso, neck, arm, fore, thigh, shin, sw, hw, m, second } = d;
-    return { torso, neck, arm, fore, thigh, shin, sw, hw, m, second, fem: !!d.fem, lava: !!d.lava, weapon: d.weapon ? { kind: d.weapon, ...WEAPONS[d.weapon] } : null, face: !!d.face, cloth: d.cloth || [] };
+    return { torso, neck, arm, fore, thigh, shin, sw, hw, m, second, fem: !!d.fem, ...(d.toon && { toon: true }), lava: !!d.lava, weapon: d.weapon ? { kind: d.weapon, ...WEAPONS[d.weapon] } : null, face: !!d.face, cloth: d.cloth || [] };
   });
 }
 
