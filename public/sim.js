@@ -16,7 +16,7 @@
   const WORLD_W = 1600, GRAVITY = 0.85, MAX_GAP = 1060, WALL = 50;
   const ROUND_SECONDS = 60, WINS_NEEDED = 2, MAX_ROUNDS = 5;
   const SPECIAL_COST = 50, MAX_METER = 100, MAX_GUARD = 100;
-  const BOLT_DELAY = 26; // warning time before lightning lands
+  const BOLT_DELAY = 26, BOLT_HALF = 50, BOLT_LOCK = 16; // warning time before lightning lands
   const RIFT_DELAY = 48, RIFT_PULL = 3.4, RIFT_REACH = 430; // how long a rift pulls before it falls in on itself, how hard, and from how far
   const BEAM_LOCK = 32, BEAM_DELAY = 42, BEAM_CHASE = 6.4, BEAM_HALF = 64; // the seal follows the other fighter until it locks; the light comes down a moment later
   const INTRO_TICKS = 78, VERSUS_TICKS = 96, ENTRANCE_TICKS = 360, KO_SLOW_TICKS = 100, KO_TICKS = 200, SLOW_MO = 0.25;
@@ -35,6 +35,7 @@
    *       which is how combos work: light > light > light > heavy > heavy > special.
    * y0/y1: how high the hitbox starts and ends above the feet.
    * shot: throws something that flies on by itself. burn: sets them alight, which is only for show.
+   * open: this special can be stopped by a hit while it is still coming.
    * lunge: how fast the fighter drives forward, during the last `glide` frames before the strike.
    */
   const BASE = {
@@ -59,7 +60,7 @@
   const FIRE = {
     jinzo: { speed: 14 }, morwen: { speed: 13, dmg: 1.1, cool: 125 }, magnarr: { speed: 10.5, size: 38, dmg: 1.12, cool: 180 }, nyx: { speed: 17, size: 21, dmg: 0.9 }, skade: { speed: 13 },
     motley: { speed: 13.5 }, adisa: { speed: 15 }, brakka: { speed: 11.5, size: 34, dmg: 1.05, cool: 160 }, corvin: { speed: 12.5 }, suri: { speed: 15, size: 32, dmg: 1.08, cool: 115 },
-    thor: { speed: 16, size: 28, dmg: 1.04, cool: 150 }, winter: { speed: 13, size: 25 }, void: { speed: 12, size: 29, dmg: 1.05, cool: 150 }, starx: { speed: 15.5, size: 30, dmg: 1.08, cool: 125 },
+    thor: { speed: 16, size: 28, dmg: 1.04, cool: 150 }, winter: { speed: 13, size: 25 }, void: { speed: 12, size: 29, dmg: 1.05, cool: 150 }, starx: { speed: 15.5, size: 30, dmg: 1.04, cool: 130 },
   };
   // reach = how far each hitbox extends from the fighter's middle.
   const CHARS = [
@@ -67,99 +68,99 @@
       id: "jinzo", name: "Jinzo", title: "Cyber-Ronin", style: "sword", hw: 26, h: 172, hp: 1000,
       speed: 5.4, jump: 17, power: 1, tempo: 1, stats: { speed: 3, power: 3, range: 3 },
       arm: "Katana", special: "Katana Slash Dash", specialInfo: "Cuts straight through the opponent",
-      reach: { l1: 118, l2: 124, low: 118, heavy: 146, launch: 108, airL: 108, airH: 124 },
-      sp: { startup: 9, active: 13, recover: 20, dmg: 165, stun: 34, block: 20, kb: 7, lift: 11, stop: 13, x1: 105, y0: 20, y1: 150, dash: 24 },
+      reach: { l1: 124, l2: 124, low: 118, heavy: 146, launch: 108, airL: 108, airH: 124 },
+      sp: { startup: 9, active: 13, recover: 20, dmg: 168, stun: 34, block: 20, kb: 7, lift: 11, stop: 13, x1: 105, y0: 20, y1: 150, dash: 24 },
     },
     {
       id: "morwen", name: "Morwen", title: "Shadow Alchemist", style: "cast", hw: 26, h: 174, hp: 960,
       speed: 4.6, jump: 16.5, power: 0.94, tempo: 1.1, stats: { speed: 2, power: 2, range: 5 },
       arm: "Reaper's scythe", special: "Umbral Orb", specialInfo: "Dark projectile that crosses the arena",
-      reach: { l1: 134, l2: 140, low: 134, heavy: 174, launch: 120, airL: 124, airH: 138 },
-      sp: { startup: 14, active: 1, recover: 24, dmg: 150, stun: 32, block: 20, kb: 9, lift: 9, stop: 12, x1: 0, y0: 0, y1: 0, shot: "orb" },
+      reach: { l1: 146, l2: 148, low: 150, heavy: 174, launch: 120, airL: 124, airH: 138 },
+      sp: { startup: 14, active: 1, recover: 24, dmg: 158, stun: 32, block: 20, kb: 9, lift: 9, stop: 12, x1: 0, y0: 0, y1: 0, shot: "orb" },
     },
     {
       id: "magnarr", name: "Magnarr", title: "Lava Golem", style: "fist", hw: 44, h: 192, hp: 1100,
       speed: 3.6, jump: 15.5, power: 1.2, tempo: 1.22, stats: { speed: 1, power: 5, range: 4 },
       arm: "Magma hammer", special: "Magma Slam", specialInfo: "Armored slam, shockwave both ways. Jump it!",
-      reach: { l1: 128, l2: 132, low: 124, heavy: 156, launch: 124, airL: 114, airH: 128 },
-      sp: { startup: 21, active: 3, recover: 26, dmg: 138, stun: 36, block: 22, kb: 6, lift: 14, stop: 14, x1: 0, y0: 0, y1: 0, shot: "wave", armor: true },
+      reach: { l1: 132, l2: 134, low: 124, heavy: 160, launch: 124, airL: 114, airH: 128 },
+      sp: { startup: 21, active: 3, recover: 26, dmg: 142, stun: 36, block: 22, kb: 6, lift: 14, stop: 14, x1: 0, y0: 0, y1: 0, shot: "wave", armor: true },
     },
     {
       id: "nyx", name: "Nyx", title: "Void Acrobat", style: "kick", hw: 22, h: 160, hp: 925,
       speed: 7, jump: 18, power: 0.94, tempo: 0.88, stats: { speed: 5, power: 2, range: 2 },
       arm: "Twin moon blades", special: "Blink Strike", specialInfo: "Vanishes, then strikes from behind",
       reach: { l1: 112, l2: 116, low: 114, heavy: 134, launch: 104, airL: 104, airH: 114 },
-      sp: { startup: 20, active: 5, recover: 19, dmg: 170, stun: 32, block: 19, kb: 9, lift: 9, stop: 12, x1: 100, y0: 30, y1: 140, blink: true },
+      sp: { startup: 20, active: 5, recover: 19, dmg: 178, stun: 32, block: 19, kb: 9, lift: 9, stop: 12, x1: 100, y0: 30, y1: 140, blink: true },
     },
     {
-      id: "skade", name: "Skade", title: "Frost Huntress", style: "sword", hw: 26, h: 172, hp: 900,
+      id: "skade", name: "Skade", title: "Frost Huntress", style: "sword", hw: 26, h: 172, hp: 940,
       speed: 4.9, jump: 17, power: 1.05, tempo: 1.04, stats: { speed: 3, power: 3, range: 4 },
       arm: "Ice blade", special: "Winter's Breath", specialInfo: "Slow frost cloud that freezes them solid",
-      reach: { l1: 124, l2: 130, low: 122, heavy: 154, launch: 110, airL: 110, airH: 126 },
-      sp: { startup: 15, active: 1, recover: 24, dmg: 60, stun: 30, block: 20, kb: 2, stop: 10, x1: 0, y0: 0, y1: 0, shot: "frost", freeze: 80 },
+      reach: { l1: 134, l2: 130, low: 122, heavy: 154, launch: 110, airL: 110, airH: 126 },
+      sp: { startup: 15, active: 1, recover: 24, dmg: 72, stun: 30, block: 20, kb: 2, stop: 10, x1: 0, y0: 0, y1: 0, shot: "frost", freeze: 80 },
     },
     {
       id: "motley", name: "Motley", title: "Gallows Jester", style: "kick", hw: 24, h: 170, hp: 1000,
       speed: 5.9, jump: 18, power: 0.96, tempo: 0.95, stats: { speed: 4, power: 3, range: 3 },
       arm: "Jester's mace", special: "Last Laugh", specialInfo: "Lobs a powder bomb that blasts them skyward",
-      reach: { l1: 114, l2: 120, low: 118, heavy: 140, launch: 106, airL: 106, airH: 118 },
-      sp: { startup: 13, active: 1, recover: 20, dmg: 150, stun: 34, block: 20, kb: 5, lift: 15, stop: 13, x1: 0, y0: 0, y1: 0, shot: "bomb" },
+      reach: { l1: 124, l2: 120, low: 118, heavy: 140, launch: 106, airL: 106, airH: 118 },
+      sp: { startup: 13, active: 1, recover: 20, dmg: 160, stun: 34, block: 20, kb: 5, lift: 15, stop: 13, x1: 0, y0: 0, y1: 0, shot: "bomb" },
     },
     {
       id: "adisa", name: "Adisa", title: "Storm Drummer", style: "fist", hw: 30, h: 176, hp: 1020,
       speed: 5, jump: 17, power: 1.03, tempo: 1.04, stats: { speed: 3, power: 4, range: 3 },
       arm: "Storm beaters", special: "Thunder Call", specialInfo: "Lightning falls where they stand. Keep moving!",
       reach: { l1: 118, l2: 122, low: 118, heavy: 142, launch: 114, airL: 110, airH: 122 },
-      sp: { startup: 14, active: 1, recover: 24, dmg: 155, stun: 34, block: 20, kb: 3, lift: 12, stop: 14, x1: 0, y0: 0, y1: 0, shot: "bolt" },
+      sp: { startup: 14, active: 1, recover: 24, dmg: 163, stun: 34, block: 20, kb: 3, lift: 12, stop: 14, x1: 0, y0: 0, y1: 0, shot: "bolt" },
     },
     {
       id: "brakka", name: "Brakka", title: "Iron Ox", style: "fist", hw: 40, h: 188, hp: 1100,
       speed: 4.4, jump: 15.5, power: 1.2, tempo: 1.12, stats: { speed: 2, power: 5, range: 4 },
       arm: "Double axe", special: "Stampede", specialInfo: "Armored charge that shrugs off a hit",
-      reach: { l1: 122, l2: 126, low: 120, heavy: 150, launch: 118, airL: 112, airH: 126 },
-      sp: { startup: 16, active: 20, recover: 24, dmg: 175, stun: 36, block: 22, kb: 11, lift: 12, stop: 15, x1: 74, y0: 20, y1: 150, dash: 15, ram: true, armor: true },
+      reach: { l1: 122, l2: 126, low: 120, heavy: 162, launch: 118, airL: 112, airH: 126 },
+      sp: { startup: 16, active: 20, recover: 24, dmg: 182, stun: 36, block: 22, kb: 11, lift: 12, stop: 15, x1: 74, y0: 20, y1: 150, dash: 15, ram: true, armor: true },
     },
     {
       id: "corvin", name: "Dr. Corvin", title: "Plague Doctor", style: "sword", hw: 26, h: 176, hp: 860,
       speed: 4.7, jump: 16.5, power: 0.95, tempo: 1.02, stats: { speed: 2, power: 2, range: 5 },
       arm: "Needle cane", special: "Black Miasma", specialInfo: "Leaves a poison cloud that blocks the way",
-      reach: { l1: 124, l2: 128, low: 122, heavy: 152, launch: 112, airL: 114, airH: 126 },
-      sp: { startup: 14, active: 1, recover: 21, dmg: 145, stun: 32, block: 20, kb: 6, lift: 9, stop: 10, x1: 0, y0: 0, y1: 0, shot: "cloud" },
+      reach: { l1: 124, l2: 128, low: 122, heavy: 160, launch: 112, airL: 114, airH: 126 },
+      sp: { startup: 14, active: 1, recover: 21, dmg: 152, stun: 32, block: 20, kb: 6, lift: 9, stop: 10, x1: 0, y0: 0, y1: 0, shot: "cloud" },
     },
     {
       id: "suri", name: "Suri", title: "Flame Dancer", style: "kick", hw: 24, h: 166, hp: 1040,
       speed: 6.2, jump: 18, power: 1.03, tempo: 0.94, stats: { speed: 4, power: 3, range: 4 },
       arm: "Burning staff", special: "Rising Pyre", specialInfo: "Spinning column of fire that beats jumps",
-      reach: { l1: 122, l2: 126, low: 122, heavy: 146, launch: 112, airL: 112, airH: 126 },
-      sp: { startup: 6, active: 16, recover: 26, dmg: 165, stun: 34, block: 19, kb: 6, lift: 14, stop: 13, x1: 84, x0: -40, y0: 10, y1: 190, rise: 11 },
+      reach: { l1: 122, l2: 126, low: 122, heavy: 146, launch: 126, airL: 112, airH: 126 },
+      sp: { startup: 6, active: 16, recover: 26, dmg: 173, stun: 34, block: 19, kb: 6, lift: 14, stop: 13, x1: 92, x0: -40, y0: 10, y1: 190, rise: 11 },
     },
     {
       id: "thor", name: "Thor", title: "God of Thunder", style: "fist", hw: 34, h: 184, hp: 1040,
-      speed: 4.5, jump: 16.5, power: 1.14, tempo: 1.12, stats: { speed: 2, power: 5, range: 4 },
+      speed: 4.7, jump: 16.5, power: 1.12, tempo: 1.09, stats: { speed: 2, power: 5, range: 4 },
       arm: "Storm axe", special: "Wrath of the Sky", specialInfo: "Lightning marches across the arena",
-      reach: { l1: 126, l2: 130, low: 124, heavy: 158, launch: 118, airL: 114, airH: 130 },
-      sp: { startup: 20, active: 2, recover: 25, dmg: 148, stun: 36, block: 21, kb: 6, lift: 13, stop: 14, x1: 0, y0: 0, y1: 0, shot: "storm" },
+      reach: { l1: 126, l2: 130, low: 134, heavy: 166, launch: 118, airL: 114, airH: 130 },
+      sp: { startup: 18, active: 2, recover: 25, dmg: 155, stun: 36, block: 21, kb: 6, lift: 13, stop: 14, x1: 0, y0: 0, y1: 0, shot: "storm" },
     },
     {
-      id: "winter", name: "Captain Winter", title: "Keeper of the Gate", style: "fist", hw: 30, h: 178, hp: 900,
+      id: "winter", name: "Captain Winter", title: "Keeper of the Gate", style: "fist", hw: 30, h: 178, hp: 950,
       speed: 4.7, jump: 16.5, power: 0.98, tempo: 1.05, stats: { speed: 3, power: 3, range: 4 },
       arm: "Shield and thunder hammer", special: "Homeward Shield", specialInfo: "Flies out, breaks any fire, and comes back",
-      reach: { l1: 112, l2: 122, low: 116, heavy: 146, launch: 112, airL: 110, airH: 124 },
-      sp: { startup: 14, active: 1, recover: 22, dmg: 132, stun: 33, block: 20, kb: 7, lift: 10, stop: 13, x1: 0, y0: 0, y1: 0, shot: "shield" },
+      reach: { l1: 118, l2: 122, low: 116, heavy: 146, launch: 112, airL: 110, airH: 124 },
+      sp: { startup: 14, active: 1, recover: 22, dmg: 142, stun: 33, block: 20, kb: 7, lift: 10, stop: 13, x1: 0, y0: 0, y1: 0, shot: "shield" },
     },
     {
       id: "void", name: "Void", title: "The Empty Crown", style: "sword", hw: 28, h: 184, hp: 900,
       speed: 4.7, jump: 17, power: 1.04, tempo: 1.08, stats: { speed: 3, power: 4, range: 4 },
       arm: "Shattered sword", special: "Event Horizon", specialInfo: "Opens a hole that drags them in. Block or run!",
-      reach: { l1: 124, l2: 132, low: 124, heavy: 160, launch: 114, airL: 114, airH: 130 },
-      sp: { startup: 16, active: 1, recover: 24, dmg: 150, stun: 35, block: 21, kb: 4, lift: 14, stop: 14, x1: 0, y0: 0, y1: 0, shot: "rift" },
+      reach: { l1: 124, l2: 132, low: 142, heavy: 172, launch: 114, airL: 114, airH: 130 },
+      sp: { startup: 16, active: 1, recover: 24, dmg: 160, stun: 35, block: 21, kb: 4, lift: 14, stop: 14, x1: 0, y0: 0, y1: 0, shot: "rift" },
     },
     {
-      id: "starx", name: "Star X", title: "Mage from Beyond", style: "cast", hw: 25, h: 182, hp: 900,
-      speed: 5.1, jump: 17.5, power: 0.96, tempo: 1.03, stats: { speed: 3, power: 3, range: 5 },
+      id: "starx", name: "Star X", title: "Mage from Beyond", style: "cast", hw: 25, h: 182, hp: 890,
+      speed: 5.1, jump: 17.5, power: 0.95, tempo: 1.03, stats: { speed: 3, power: 3, range: 5 },
       arm: "Star staff", special: "Starlift", specialInfo: "A seal hunts them, then a beam lifts them. Block or dodge!",
       reach: { l1: 138, l2: 142, low: 134, heavy: 170, launch: 124, airL: 126, airH: 140 },
-      sp: { startup: 13, active: 1, recover: 24, dmg: 155, stun: 34, block: 20, kb: 3, lift: 17, stop: 13, x1: 0, y0: 0, y1: 0, shot: "beam" },
+      sp: { startup: 13, active: 1, recover: 24, dmg: 155, stun: 34, block: 20, kb: 3, lift: 17, stop: 13, x1: 0, y0: 0, y1: 0, shot: "beam", open: true },
     },
   ];
   // Work out each fighter's final move list from the base moves and their stats.
@@ -245,8 +246,8 @@
   // Where a projectile is dangerous right now, or null while it is still harmless.
   function shotBox(p) {
     if (p.kind === "wave") return box(p.x - 45, p.x + 45, -78, 0);
-    if (p.kind === "blast") return p.t < 7 ? box(p.x - 72, p.x + 72, -130, 0) : null;
-    if (p.kind === "bolt" || p.kind === "storm") return p.t >= BOLT_DELAY && p.t < BOLT_DELAY + 5 ? box(p.x - 38, p.x + 38, -420, 0) : null;
+    if (p.kind === "blast") return p.t < 7 ? box(p.x - 80, p.x + 80, -130, 0) : null;
+    if (p.kind === "bolt" || p.kind === "storm") return p.t >= BOLT_DELAY && p.t < BOLT_DELAY + 5 ? box(p.x - BOLT_HALF, p.x + BOLT_HALF, -420, 0) : null;
     if (p.kind === "rift") return p.t >= RIFT_DELAY && p.t < RIFT_DELAY + 5 ? box(p.x - 82, p.x + 82, -230, 0) : null;
     if (p.kind === "beam") return p.t >= BEAM_DELAY && p.t < BEAM_DELAY + 10 ? box(p.x - BEAM_HALF, p.x + BEAM_HALF, -520, 0) : null;
     if (p.kind === "cloud") return p.t > 8 ? box(p.x - 62, p.x + 62, -105, 0) : null;
@@ -459,6 +460,7 @@
     if (m.special) {
       f.meter -= SPECIAL_COST;
       s.freeze = 24; // dramatic pause while the camera zooms in
+      if (!m.open) f.inv = Math.max(f.inv, m.startup + 1); // a quick punch from close by no longer stops it
     }
     if (m.burn) f.heat = CHARS[f.char].fire.cool;
     events.push({ k: m.special ? "special" : "swing", key: `start:${i}:${f.seq}`, i, char: f.char, heavy: !!m.heavy });
@@ -488,17 +490,17 @@
       f.fired = true;
       const add = (x, y, vx, life, dir, vy = 0, t = 0) =>
         s.shots.push({ id: s.nextId++, own: i, char: f.char, kind: m.shot, move: f.move, x, y, vx, vy, dir, life, t, seq: f.seq });
-      const inside = x => Math.max(WALL, Math.min(WORLD_W - WALL, x)), dist = Math.abs(o.x - f.x);
+      const inside = x => Math.max(WALL, Math.min(WORLD_W - WALL, x)), dist = Math.abs(o.x - f.x), near = Math.max(80, Math.min(130, dist)); // near: where something lands that has to catch a fighter who stands close
       if (m.shot === "flame") add(f.x + f.face * 66, -104, f.face * CHARS[f.char].fire.speed, 130, f.face);
       else if (m.shot === "orb") add(f.x + f.face * 70, -100, f.face * 12, 100, f.face);
       else if (m.shot === "frost") add(f.x + f.face * 70, -95, f.face * 8.5, 80, f.face);
-      else if (m.shot === "bomb") add(f.x + f.face * 40, -125, f.face * Math.max(3, Math.min(15, (dist - 40) / 32)), 90, f.face, -9); // aimed to land near them
-      else if (m.shot === "bolt") add(inside(o.x + o.vx * 6), 0, 0, BOLT_DELAY + 12, f.face);
-      else if (m.shot === "storm") for (let n = 0; n < 4; n++) { const x = f.x + f.face * (130 + n * 125); if (n === 0 || x > WALL && x < WORLD_W - WALL) add(inside(x), 0, 0, BOLT_DELAY + 12, f.face, 0, BOLT_DELAY - 8 - n * 11); }
-      else if (m.shot === "rift") add(inside(f.x + f.face * 210), -96, 0, RIFT_DELAY + 14, f.face);
+      else if (m.shot === "bomb") add(f.x + f.face * 40, -125, f.face * Math.max(3, Math.min(15, (dist - 40 + o.vx * f.face * 26) / 32)), 90, f.face, -9); // aimed to land near them
+      else if (m.shot === "bolt") add(inside(o.x + o.vx * 6), 0, 0, BOLT_DELAY + 12, f.face); // follows them a little, see updateShots
+      else if (m.shot === "storm") for (let n = 0; n < 4; n++) { const x = f.x + f.face * (near + n * 118); if (n === 0 || x > WALL && x < WORLD_W - WALL) add(inside(x), 0, 0, BOLT_DELAY + 12, f.face, 0, BOLT_DELAY - 5 - n * 11); }
+      else if (m.shot === "rift") add(inside(f.x + f.face * Math.max(100, Math.min(210, dist))), -96, 0, RIFT_DELAY + 14, f.face, 0, Math.round(24 * Math.max(0, Math.min(1, (210 - dist) / 100)))); // opens on top of somebody close, and falls in sooner
       else if (m.shot === "beam") add(inside(f.x + f.face * Math.min(dist, 620)), 0, 0, BEAM_DELAY + 24, f.face);
       else if (m.shot === "shield") add(f.x + f.face * 60, -108, f.face * 20, 180, f.face);
-      else if (m.shot === "cloud") add(inside(f.x + f.face * 150), 0, f.face * 0.8, 130, f.face);
+      else if (m.shot === "cloud") add(inside(f.x + f.face * near), 0, f.face * 0.8, 140, f.face);
       else { add(f.x + 48, 0, 12, 34, 1); add(f.x - 48, 0, -12, 34, -1); }
       events.push({ k: "fire", key: `fire:${i}:${f.seq}`, i, kind: m.shot, x: f.x, y: f.y });
     }
@@ -577,6 +579,7 @@
         const gap = s.f[1 - p.own].x - p.x; if (p.t < BEAM_LOCK) p.x += Math.sign(gap) * Math.min(Math.abs(gap), BEAM_CHASE * dt);
         if (p.t >= BEAM_DELAY && !p.lit) { p.lit = 1; events.push({ k: "burst", key: `burst:${p.own}:${p.seq}`, i: p.own, kind: "beam", x: p.x, y: 0 }); }
       }
+      if (p.kind === "bolt" && p.t < BOLT_LOCK) { const gap = s.f[1 - p.own].x - p.x; p.x += Math.sign(gap) * Math.min(Math.abs(gap), 3.4 * dt); }
       if ((p.kind === "bolt" || p.kind === "storm") && p.t >= BOLT_DELAY && !p.lit) { p.lit = 1; events.push({ k: "burst", key: `burst:${p.own}:${p.seq}${p.kind === "storm" ? `:${p.x}` : ""}`, i: p.own, kind: "bolt", x: p.x, y: 0 }); }
     }
     for (const a of s.shots) for (const b of s.shots) {
