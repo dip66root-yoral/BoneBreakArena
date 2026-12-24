@@ -19,7 +19,7 @@
   const BOLT_DELAY = 26; // warning time before lightning lands
   const RIFT_DELAY = 48, RIFT_PULL = 3.4, RIFT_REACH = 430; // how long a rift pulls before it falls in on itself, how hard, and from how far
   const BEAM_LOCK = 32, BEAM_DELAY = 42, BEAM_CHASE = 6.4, BEAM_HALF = 64; // the seal follows the other fighter until it locks; the light comes down a moment later
-  const INTRO_TICKS = 78, VERSUS_TICKS = 96, ENTRANCE_TICKS = 300, KO_SLOW_TICKS = 100, KO_TICKS = 200, SLOW_MO = 0.25;
+  const INTRO_TICKS = 78, VERSUS_TICKS = 96, ENTRANCE_TICKS = 360, KO_SLOW_TICKS = 100, KO_TICKS = 200, SLOW_MO = 0.25;
   // The blow that would win the match leaves the loser swaying: the winner has FINISH_WAIT frames to press special, and
   // then the finishing move plays (FINISHER_TICKS). The two stand FINISH_MARK to each side of the middle for it.
   const FINISH_WAIT = 240, FINISHER_TICKS = 360, FINISH_MARK = 75;

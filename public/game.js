@@ -179,7 +179,7 @@ function updateEffects() {
   for (const b of bits) {
     b.life--; b.x += b.vx; b.y += b.vy;
     if (b.kind === "spark") { b.vx *= 0.9; b.vy = b.vy * 0.9 + 0.35; }
-    else if (b.kind === "ink") {
+    else if (b.kind === "ink" || b.kind === "rock") {
       b.vx *= 0.96; b.vy += 0.6;
       if (b.y > 0) { b.y = 0; b.vx = b.vy = 0; }
     } else if (b.kind === "ember") { b.vx += rand(-0.15, 0.15); b.vy -= 0.04; }
@@ -205,6 +205,10 @@ function drawBits() {
       ctx.fillStyle = b.color;
       const wet = b.y === 0, long = Math.min(3, 1 + Math.hypot(b.vx, b.vy) * 0.16); // drops stretch as they fly and spread where they land
       ctx.beginPath(); ctx.ellipse(b.x, b.y, b.size * (wet ? 2.2 : long), b.size * (wet ? 0.45 : 0.8), wet ? 0 : Math.atan2(b.vy, b.vx), 0, TAU); ctx.fill();
+    } else if (b.kind === "rock") { // a broken piece of the floor, turning as it flies
+      const turn = b.y === 0 ? b.size : b.size + b.life * 0.09 * (b.vx < 0 ? -1 : 1), c = Math.cos(turn), n = Math.sin(turn), at = (x, y) => [b.x + (x * c - y * n) * b.size, b.y + (x * n + y * c) * b.size];
+      ctx.globalAlpha = Math.min(1, t * 3); ctx.fillStyle = b.color; ctx.beginPath(); ctx.moveTo(...at(-1.2, -0.3)); ctx.lineTo(...at(-0.2, -1)); ctx.lineTo(...at(1.2, -0.5)); ctx.lineTo(...at(0.9, 0.7)); ctx.lineTo(...at(-0.6, 0.9)); ctx.fill();
+      ctx.fillStyle = "rgba(255,150,90,.28)"; ctx.beginPath(); ctx.moveTo(...at(-1.2, -0.3)); ctx.lineTo(...at(-0.2, -1)); ctx.lineTo(...at(1.2, -0.5)); ctx.lineTo(...at(0, 0)); ctx.fill(); // its lit side
     } else if (b.kind === "dust") glow(b.x, b.y, b.size * (2.4 - t), b.color, t * 0.35);
   }
   ctx.globalCompositeOperation = "lighter";
@@ -895,8 +899,13 @@ function updateCamera(s) {
   if (inVersus(s)) { cam.x = 800; cam.y = 0; cam.z = 1.25; return; }
   const enters = Sim.entranceOf(s);
   if (enters >= 0) {
-    const f = s.f[enters], [x, y, z] = entranceCamera(f.char, entranceTime(s)), half = W / 2 / z;
-    cam.x = inYard(f.x + f.face * x, half); cam.y = y; cam.z = z; dim += (0.3 - dim) * 0.1; bars += (1 - bars) * 0.16; return;
+    const f = s.f[enters], e = arriving(s), t = entranceTime(s), close = staring(s); let [x, y, z] = entranceCamera(f.char, t); z *= 1.14;
+    bars += (1 - bars) * 0.16;
+    if (close >= 0 && game.eyes) { // a hard cut to the face, then slowly closer
+      cam.z = 5.6 + 0.9 * close; cam.x = game.eyes[0] - f.face * 12; cam.y = game.eyes[1] + (GROUND - H / 2 + 40) / cam.z; dim = 0.9; return;
+    }
+    punch = calm || t > e.blow + 30 ? 0 : t >= e.blow ? 1 - (t - e.blow) / 30 : 0; z *= 1 + 0.16 * punch;
+    cam.x = inYard(f.x + f.face * x, W / 2 / z); cam.y = y; cam.z = z; dim = t < e.blow ? 0.74 : dim + (0.22 - dim) * 0.25; return;
   }
   if (s.phase === "finisher") {
     const f = s.f[s.winner]; let [x, y, z] = scriptCamera(FINISHERS[f.char].camera, finishTime(s)); punch = calm ? 0 : bracing(s) || punch * 0.8; z *= 1 + 0.22 * punch; cam.x = inYard(f.x + f.face * x, W / 2 / z); cam.y = y; cam.z = z; dim += ((finishTime(s) > FINISHERS[f.char].blow ? 0.2 : 0.5) - dim) * 0.2; bars += (1 - bars) * 0.3; return;
@@ -949,7 +958,7 @@ function drawFight(s, alpha) {
   ctx.restore();
   if (who >= 0 && !calm && !game.show) speedLines(views[who].look.glow);
   if (!calm && bracing(s) > 0) speedLines(views[s.winner].look.glow);
-  world3d.stark(!calm && landing(s));
+  world3d.stark(!calm && (landing(s) || enters >= 0 && entranceTime(s) === arriving(s).blow));
   if (koFlash > 0) { ctx.globalAlpha = calm ? 0.15 : koFlash / 20 * 0.62; ctx.fillStyle = "#c01810"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
   if (bars > 0.01) { ctx.fillStyle = "#050306"; ctx.fillRect(0, 0, W, 54 * bars); ctx.fillRect(0, H - 54 * bars, W, 54 * bars + 1); }
   if (!game.show) drawCallFire(game.auth || s);
@@ -989,6 +998,7 @@ function drawVersus(s) {
   const apart = 262 + OX * 0.4; // further from each other on a wide screen
   for (let i = 0; i < 2; i++) { const side = i ? 1 : -1; views[i].sx = 800 + side * apart; world3d.place(views[i].body, 800 + side * (apart + (1 - inn) * (520 + OX) - t * 0.12), -96, -side, -0.12, 2.15); }
   world3d.render(cam, clock, { dim: 0.86, fill: 1.2 });
+  ctx.save(); world(); for (const v of views) burningEyes(v, {}, unit((t - 26) / 12), -1); ctx.restore();
   ctx.save(); ctx.translate(OX, OY); const below = H - OY; // counted from the usual 1280x720 in the middle
   const low = ctx.createLinearGradient(0, 470, 0, 665); low.addColorStop(0, "rgba(5,3,6,0)"); low.addColorStop(0.8, "rgba(5,3,6,.97)"); ctx.fillStyle = low; ctx.fillRect(-OX, 470, W, 200);
   ctx.fillStyle = "#050306"; ctx.fillRect(-OX, -OY, W, 60 + OY); ctx.fillRect(-OX, 660, W, below - 660);
@@ -1299,7 +1309,18 @@ function showSeries() {
 // ===== 11. Entrances ========================================================
 // The acting is in entrances.js. This runs it: moves the body, sets off its events, and paints what goes with it.
 
-const entranceTime = s => s.pt - Sim.VERSUS_TICKS - Sim.entranceOf(s) * Sim.ENTRANCE_TICKS;
+const entranceTick = s => s.pt - Sim.VERSUS_TICKS - Sim.entranceOf(s) * Sim.ENTRANCE_TICKS;
+// The scenes are 300 frames. Time nearly stands still while the eyes are close, slows down before the blow and stops as it lands.
+// Each step: ticks of the game, and frames of the scene that go by in them. Together they are 60 ticks longer than the scene.
+const STARE = [36, 4], BRACE = [16, 6], LAND = 10, AFTER = [16, 8];
+function arriveTime(pt, { stare, blow }) {
+  let at = 0;
+  for (const [ticks, frames] of [[stare, stare], STARE, [blow - stare - STARE[1] - BRACE[1], blow - stare - STARE[1] - BRACE[1]], BRACE, [LAND, 0], AFTER]) { if (pt < ticks) return at + frames * pt / ticks; pt -= ticks; at += frames; }
+  return at + pt;
+}
+const arriving = s => ENTRANCES[s.f[Sim.entranceOf(s)].char];
+const entranceTime = s => arriveTime(entranceTick(s), arriving(s));
+const staring = s => { const k = (entranceTick(s) - arriving(s).stare) / STARE[0]; return k >= 0 && k < 1 ? k : -1; }; // from 0 to 1 while the camera is at the eyes
 
 // Whole turns made on the way in must not be unwound again
 function unwind(v, char) { v.pose[10] = nearest(v.pose[10], IDLE[char][10]); v.pose[11] = nearest(v.pose[11], 0); }
@@ -1308,22 +1329,34 @@ function playEntrance(s) {
   if (s.phase === "finisher" || s.finished) return; // these bodies are on a stage of their own
   const who = Sim.entranceOf(s), on = game.entrance;
   if (who < 0) {
-    if (on) { game.entrance = null; if (on.t < Sim.ENTRANCE_TICKS - 12) { audio.clear(); announcer.stop(); clearEffects(); } }
+    if (on) { game.entrance = null; world3d.stark(false); if (on.t < SCENE - 12) { audio.clear(); announcer.stop(); clearEffects(); } }
     for (const [i, v] of views.entries()) if (v.stand || v.away) { v.stand = v.scene = null; v.away = false; v.spin = 0; v.lastX = null; unwind(v, s.f[i].char); }
     return;
   }
   const t = entranceTime(s);
-  if (!on || on.who !== who) { if (on && on.t < Sim.ENTRANCE_TICKS - 12) { audio.clear(); announcer.stop(); } if (on) clearEffects(); game.entrance = { who, t: -1, done: new Set() }; }
+  if (!on || on.who !== who) { if (on && on.t < SCENE - 12) { audio.clear(); announcer.stop(); } if (on) clearEffects(); game.entrance = { who, t: -1, done: new Set() }; }
   const now = game.entrance, f = s.f[who], v = views[who], other = views[1 - who], scene = entranceAt(f.char, t, IDLE[f.char], v.body.d), x = f.x + f.face * scene.x;
+  const near = staring(s); if (near >= 0) { scene.pose = [...scene.pose]; scene.pose[1] = lerp(scene.pose[1], clamp(4 - scene.pose[0], -62, 40), smooth(unit(near / 0.45))); } // the head comes up while the eyes catch fire
   if (!v.stand) { v.px = x; v.py = -scene.y; v.lastX = null; } else { v.px = v.stand.x; v.py = v.stand.y; }
   if (Math.abs(v.px - x) > 60) { v.px = x; v.py = -scene.y; }
-  v.stand = { ...f, x, y: -scene.y, vx: scene.walk ? f.face : 0, st: scene.walk ? "walk" : t > Sim.ENTRANCE_TICKS - 14 ? "idle" : "scene" }; v.scene = t > Sim.ENTRANCE_TICKS - 14 ? null : scene; v.away = false;
+  v.stand = { ...f, x, y: -scene.y, vx: scene.walk ? f.face : 0, st: scene.walk ? "walk" : t > SCENE - 14 ? "idle" : "scene" }; v.scene = t > SCENE - 14 ? null : scene; v.away = false;
   if (!v.scene) unwind(v, f.char);
   if (other.stand) { other.stand = other.scene = null; other.lastX = null; other.spin = 0; unwind(other, s.f[1 - who].char); }
   other.away = who === 0; // the second fighter has not arrived yet
   const e = ENTRANCES[f.char], fx = stageHand(v, f);
   e.events.forEach(([at, run], i) => { if (at <= t && at > t - 12 && !now.done.has(i)) { now.done.add(i); run(fx); } });
-  if (t >= e.call && !now.named) { now.named = true; speakAnnouncer(`${CHARS[f.char].name}!`, { sting: true }); }
+  // Out of the dark: a shadow edged in the fighter's own light, until the blow lights the hall
+  const shade = t < e.stare ? 0.86 : t < e.blow ? lerp(0.6, 0.25, (t - e.stare) / (e.blow - e.stare)) : 0;
+  if (shade > scene.tint[1]) scene.tint = [(e.shade ??= `rgb(${[1, 3, 5].map(i => Math.round(parseInt(v.look.glow.slice(i, i + 2), 16) * 0.13))})`), shade];
+  if (t > 4 && t < e.blow && clock % (t > e.stare ? 2 : 4) === 0) fx.embers(1, 90, 1.4); // power gathers
+  const close = staring(s);
+  if (close >= 0 && !now.stared) { now.stared = true; audio.play("thump", { volume: 1.4, to: audio.fight }); audio.play("thump", { volume: 1.1, delay: 0.26, to: audio.fight }); audio.call(CHARS[f.char].id, { pan: 0 }); }
+  if (t >= e.blow && !now.blown) {
+    now.blown = true; now.from = x; koFlash = 3; shake = Math.max(shake, 34); world3d.heat = 1;
+    audio.play("boom", { volume: 1.4, to: audio.fight }); audio.play("thunder", { volume: 0.9, delay: 0.1, to: audio.fight });
+  }
+  if (now.blown) for (let i = 1; i <= 4; i++) if (t > e.blow + i * 3 && !now.done.has(`wave${i}`)) { now.done.add(`wave${i}`); shockwave(now.from, f.char, v.look.glow, x, i, 0.5); }
+  if (t > e.blow + 6 && !now.named) { now.named = true; speakAnnouncer(`${CHARS[f.char].name}!`, { sting: true }); }
   now.t = t;
 }
 
@@ -1337,7 +1370,7 @@ function stageHand(v, f, spot = v.stand, color = v.look.glow) {
     sparks: (n, up) => { sparks(x, y - up, 1, many(n) >> 1, 15, color); sparks(x, y - up, -1, many(n) >> 1, 15, color); },
     embers: (n, wide = 60, force = 2) => { for (let i = 0; i < many(n); i++) addBit("ember", x + rand(-wide, wide), y - rand(0, 170), rand(-force, force), rand(-force, -0.3), rand(24, 56), rand(1.5, 4.5), color); },
     smoke: (n, shade, high = 170) => { for (let i = 0; i < many(n); i++) addBit("dust", x + rand(-34, 34), y - rand(0, high), rand(-1.6, 1.6), rand(-1.6, 0), rand(30, 60), rand(16, 34), shade); },
-    rocks: n => { for (let i = 0; i < many(n); i++) addBit("ink", x + rand(-60, 60), -2, rand(-10, 10), rand(-15, -4), rand(40, 70), rand(3, 9), i % 2 ? "#2a1c18" : "#4a3228"); },
+    rocks: n => { for (let i = 0; i < many(n); i++) addBit("rock", x + rand(-60, 60), -2, rand(-10, 10), rand(-15, -4), rand(40, 70), rand(3, 9), i % 2 ? "#2a1c18" : "#4a3228"); },
     inward: (n, r = 240, up = 100) => { for (let i = 0; i < many(n); i++) { const a = rand(0, TAU), q = rand(0.6, 1) * r; addBit("ember", x + Math.cos(a) * q, Math.min(-2, y - up + Math.sin(a) * q * 0.7), -Math.cos(a) * q / 24, -Math.sin(a) * q * 0.7 / 24, 23, rand(1.6, 3.6), color); } },
     snow: n => { for (let i = 0; i < many(n); i++) addBit("ember", x + rand(-190, 190), -rand(40, 300), rand(-1.4, -0.2), rand(0.6, 2), rand(50, 90), rand(1.2, 3), i % 3 ? "#dff4ff" : "#8fd8ff"); },
     fog: n => { for (let i = 0; i < many(n); i++) addBit("dust", x + rand(-190, 190), -rand(0, 120), rand(-1, 1), rand(-0.4, 0.1), rand(60, 100), rand(26, 50), i % 3 ? "#4b5a1c" : "#1c2410"); },
@@ -1383,18 +1416,40 @@ function painter(f, v, home, color = v.look.glow) {
 }
 
 function paintEntrance(s, who) {
-  const f = s.f[who], v = views[who], e = ENTRANCES[f.char]; if (!e.draw || !v.joints || v.hidden) return;
-  ctx.save(); e.draw(entranceTime(s), painter(f, v, f.x)); ctx.restore();
+  const f = s.f[who], v = views[who], e = ENTRANCES[f.char], t = entranceTime(s), now = game.entrance; if (!v.joints || !now) return;
+  if (now.blown) brokenFloor(now.from, slide((t - e.blow) / 8), 1 - 0.6 * unit((t - e.blow - 20) / 60), v.look.glow);
+  if (v.hidden) { now.gaze = []; return; }
+  if (e.draw && staring(s) < 0) { ctx.save(); e.draw(t, painter(f, v, f.x)); ctx.restore(); }
+  burningEyes(v, now, t < e.blow ? 1 : 1 - 0.7 * unit((t - e.blow) / 50), staring(s));
+}
+
+// Eyes that burn in the dark and leave a streak of light behind when the head moves
+function burningEyes(v, now, k, close) {
+  const eyes = v.body.eyes(), color = v.look.glow; game.eyes = [(eyes[0][0] + eyes[1][0]) / 2, (eyes[0][1] + eyes[1][1]) / 2];
+  const lit = eyes.filter(e => e[2] > 0.12), was = (now.gaze ??= []); if (close >= 0) k = slide(close / 0.3);
+  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+  if (lit.length && close < 0) {
+    const [x, y] = lit[0]; if (was.length && Math.hypot(was[0][0] - x, was[0][1] - y) > 70) was.length = 0;
+    if (!was.length || was[0][2] !== clock) was.unshift([x, y, clock]); if (was.length > 12) was.pop();
+    ctx.strokeStyle = color; for (let i = 1; i < was.length; i++) { const u = 1 - i / was.length; ctx.globalAlpha = 0.8 * u * k; ctx.lineWidth = 3.4 * u; ctx.beginPath(); ctx.moveTo(was[i - 1][0], was[i - 1][1]); ctx.lineTo(was[i][0], was[i][1]); ctx.stroke(); }
+  }
+  for (const [x, y, turn] of lit) {
+    const a = k * unit(turn * 3), beat = 1 + 0.08 * Math.sin(clock * 0.5); glow(x, y, (close < 0 ? 15 : 22) * beat, color, 0.75 * a); glow(x, y, 6, "#ffffff", 0.9 * a);
+    if (close >= 0) { const long = 60 * a * (0.8 + 0.2 * beat); glow(x, y, long, color, 0.75 * a, 0.05); }
+  }
+  ctx.restore();
 }
 
 // The fighter's name across the bottom, and how to move on
 function nameCard(s, who) {
-  const f = s.f[who], c = CHARS[f.char], t = entranceTime(s), k = slide((t - (ENTRANCES[f.char].card || 34)) / 26) * clamp((Sim.ENTRANCE_TICKS - t) / 14, 0, 1), x = who ? W - 70 - EDGE : 70 + EDGE, out = (1 - k) * 60 * (who ? 1 : -1);
+  const f = s.f[who], c = CHARS[f.char], t = entranceTime(s), hit = unit((t - ENTRANCES[f.char].blow - 1) / 7), k = hit * clamp((SCENE - t) / 14, 0, 1), x = who ? W - 70 - EDGE : 70 + EDGE, big = 1 + 0.9 * (1 - hit) ** 2;
   ctx.save(); ctx.textBaseline = "alphabetic"; ctx.textAlign = who ? "right" : "left";
   if (k > 0) {
     ctx.globalAlpha = k; ctx.shadowColor = "#000"; ctx.shadowBlur = 16;
-    nameFont(ctx, c.name, 108); ctx.fillStyle = emberText(ctx, H - 190, 82); ctx.fillText(c.name, x + out, H - 118);
-    ctx.fillStyle = views[who].look.glow; ctx.font = `700 25px ${BODY}`; ctx.fillText(c.title, x + out + (who ? -3 : 3), H - 84);
+    ctx.save(); ctx.translate(who ? W - 210 - EDGE : 210 + EDGE, H - 120); ctx.scale(1, 0.24); ctx.shadowBlur = 0; const g = ctx.createRadialGradient(0, 0, 90, 0, 0, 560); g.addColorStop(0, "rgba(5,3,6,.86)"); g.addColorStop(0.55, "rgba(5,3,6,.6)"); g.addColorStop(1, "rgba(5,3,6,0)"); ctx.fillStyle = g; ctx.fillRect(-560, -560, 1120, 1120); ctx.restore(); // dark behind the name, whatever burns there
+    ctx.save(); ctx.translate(x, H - 118); ctx.scale(big, big); // stamped onto the picture by the blow
+    nameFont(ctx, c.name, 124); ctx.fillStyle = emberText(ctx, -82, 94); ctx.fillText(c.name, 0, 0);
+    ctx.fillStyle = views[who].look.glow; ctx.font = `700 25px ${BODY}`; ctx.fillText(c.title, who ? -3 : 3, 34); ctx.restore();
   }
   ctx.globalAlpha = 0.85; ctx.shadowBlur = 0; ctx.fillStyle = "#e0d2be"; ctx.font = `500 ${thumbs.on ? 26 : 18}px ${BODY}`; ctx.textAlign = "center"; ctx.fillText(thumbs.on ? "Tap to skip" : "Press an attack button, Enter or click to skip", W / 2, H - 20);
   ctx.restore();
@@ -1425,11 +1480,11 @@ function shockwave(x, char, color, safe, n, big) {
   for (const side of [-1, 1]) {
     const at = x + side * n * 118; if (at < 10 || at > Sim.WORLD_W - 10 || Math.abs(at - safe) < 95) continue;
     blast(at, -46 - big * 20, (120 + 26 * n) * big, char, 24); scorch(at, 34 * big, char, 130);
-    for (let i = 0; i < 9 * many; i++) addBit("ink", at + rand(-40, 40), -2, side * rand(1, 9), rand(-17, -6), rand(40, 70), rand(3, 9), i % 2 ? "#2a1c18" : "#4a3228");
+    for (let i = 0; i < 9 * many; i++) addBit("rock", at + rand(-40, 40), -2, side * rand(1, 9), rand(-17, -6), rand(40, 70), rand(3, 9), i % 2 ? "#2a1c18" : "#4a3228");
     for (let i = 0; i < 7 * many; i++) addBit("ember", at + rand(-50, 50), -rand(0, 90), side * rand(1, 7), rand(-9, -2), rand(26, 50), rand(2, 6), color);
   }
   ring(x, 0, (220 + n * 150) * big, color, true); shake = Math.max(shake, (46 - n * 6) * big);
-  for (let i = 0; i < 5 * many; i++) addBit("ink", x + rand(-560, 560), -rand(520, 700), rand(-1, 1), rand(4, 9), rand(60, 90), rand(3, 10), "#2a1c18");
+  for (let i = 0; i < 5 * many; i++) addBit("rock", x + rand(-560, 560), -rand(520, 700), rand(-1, 1), rand(4, 9), rand(60, 90), rand(3, 10), "#2a1c18");
 }
 
 function playFinisher(s) {

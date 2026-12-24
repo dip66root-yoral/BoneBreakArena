@@ -403,6 +403,11 @@ export class Fighter3D {
   }
   // Where the tip (or, with a negative length, the other end) of the weapon is, beside the fighter
   tip(length, other = false) { return X.set(0, length, 0).applyMatrix4(this.bones[other ? 18 : 17].matrix); }
+  // Where the two eyes are in the arena, and how much each is turned to the camera (0 or less: behind the head)
+  eyes() {
+    const m = this.bones[B.head].matrix, r = this.root; r.updateMatrix();
+    return [1, -1].map(s => { const p = V(8.6, 0.8, 3.3 * s).applyMatrix4(m).applyMatrix4(r.matrix), n = V(0.75, 0, 0.66 * s).transformDirection(m).transformDirection(r.matrix); return [p.x, -p.y, n.z]; });
+  }
   // Called once per picture, just before drawing
   finish() {
     if (this.cloth) this.cloth.build(this.clock);
