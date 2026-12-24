@@ -159,6 +159,18 @@ const ENTRANCES = [
       if (during(t, 150, 204)) { const [x, y] = a.tip(56); a.glow(x, y, 90 * rising(t, 150, 188), 0.7); }
     },
   },
+  { // Star X: a seal opens on the floor, a beam finds it, and he comes down inside the light without hurrying
+    call: 236, card: 164, camera: [[0, 0, -26, 1.35], [60, 0, -56, 1.18], [150, 0, -30, 1.55], [176, 0, -50, 1.9], [206, 0, -40, 1.6], [300, 60, -14, 1.6]],
+    keys: [[0, { ...STAND, ...HANG, head: 26, yaw: 30, n: [24, 40], f: [26, 44], out: 40, w: 90 }, { y: 760 }], [54, { ...STAND, ...HANG, head: 26, yaw: 30, n: [24, 40], f: [26, 44], out: 40, w: 90 }, { y: 640 }], [142, { ...STAND, ...HANG, lean: -4, head: 20, yaw: 40, n: [40, 56], f: [44, 60], out: 54, w: 100 }, { y: 34, ease: "out" }],
+      [160, { ...STAND, head: 16, yaw: 44, n: [20, 50], f: [20, 60], out: 26, w: 140 }, { y: 0, ease: "in" }], [176, { ...STAND, head: -6, yaw: 44, n: [30, 80], f: [80, 150], out: 24, w: -190 }], [186, { ...STAND, lean: -4, head: -10, yaw: 50, n: [80, 96], f: [90, 140], out: 34, w: -170 }], [208, { ...STAND, lean: 2, yaw: 30, n: [84, 92], f: [70, 110], out: 40, w: 170, h: 0.94 }, { ease: "in" }], [222, { ...STAND, lean: 4, yaw: 46, n: [22, 70], f: [70, 120], w: 176, h: 0.92 }, { ease: "out" }], [262, { ...STAND, yaw: 48, head: 4, n: [20, 80], f: [84, 150], w: 174, h: 0.95 }], [298, GUARD, { x: 0 }]],
+    tint: t => ["#ffd0f0", 0.6 * (1 - rising(t, 130, 172))],
+    events: [[3, fx => fx.sound("starxCall", 1)], [34, fx => { fx.sound("starxStrike", 0.9); fx.flash(620, 30); fx.shake(6); fx.floor(260); }], ...Array.from({ length: 16 }, (_, i) => [44 + i * 6, fx => fx.embers(4, 70, 1.4)]), [96, fx => fx.sound("starxCall", 0.7)],
+      [160, fx => { fx.sound("land", 0.8); fx.floor(200); fx.flash(360, 18); fx.dust(6, 5); }], [178, fx => { fx.sound("zap", 0.4); fx.embers(16, 40, 4); }], ...[190, 197, 204].map(t => [t, fx => fx.sound("whoosh", 1.4)]), [221, fx => { fx.strike(); fx.sound("boom", 0.6); fx.sound("wood", 0.8); fx.floor(320); fx.flash(640, 24); fx.shake(14); fx.embers(30, 80, 6); }]],
+    draw(t, a) {
+      a.sigil(a.x, 2, 120 * rising(t, 2, 30) * (1 + 0.2 * rising(t, 221, 240)), t, 1 - rising(t, 221, 246), 0.2); a.pillar(a.x, 74 * rising(t, 30, 42) * (1 - 0.9 * rising(t, 144, 168)), (0.85 - 0.5 * rising(t, 52, 84)) * (1 - rising(t, 150, 170)), t);
+      if (during(t, 172, 240)) { const [x, y] = a.tip(79); a.glow(x, y, 120 * rising(t, 172, 184), 0.7 * (1 - rising(t, 224, 240))); }
+    },
+  },
 ];
 
 // ----- Reading a script, for entrances and for the finishing moves in finishers.js -----

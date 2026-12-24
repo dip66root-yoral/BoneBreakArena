@@ -120,6 +120,12 @@ const TECH = {
   grasp: { limb: "f", wind: { lean: -8, head: 8, yaw: -20, n: [-20, 0], f: [10, 110], w: 40, ...BACK }, hit: { lean: 18, head: 4, yaw: 64, n: [-34, -14], f: [90, 92], w: 40, ...LUNGE }, past: { lean: 2, head: 10, yaw: 40, n: [-30, -10], f: [66, 134], w: 40, ...BACK } }, // an open hand, and then it closes
   engulf: { limb: "f", wind: { lean: -10, head: 12, yaw: 10, n: [-20, 6], f: [-20, 50], w: 40, ...TALL }, hit: { lean: 4, head: -4, yaw: 58, n: [-34, -10], f: [98, 100], w: 40, out: 34, N: -0.42, F: 0.34, h: 0.9 }, past: { lean: -6, head: 8, yaw: 52, n: [-30, -6], f: [84, 150], w: 40, out: 30, N: -0.42, F: 0.34, h: 0.92 } },
 
+  // ----- Star X: magic first, the staff second. He hardly seems to touch the floor -----
+  mindpush: { limb: "f", hop: 10, wind: { lean: -10, head: 4, yaw: -30, n: [30, 70], f: [-10, 96], w: 172, ...BACK }, hit: { lean: 16, head: -4, yaw: 62, n: [10, 60], f: [92, 90], w: 178, ...LUNGE }, past: { lean: 12, head: -2, yaw: 56, n: [14, 64], f: [84, 96], w: 176, ...LUNGE } }, // an open palm, and the air does the rest
+  orbitspin: { limb: "w", hop: 16, wind: { lean: -6, yaw: 70, n: [110, 150], f: [60, 110], out: 40, w: -40, ...BACK }, hit: { lean: 14, yaw: -10, n: [86, 92], f: [-30, 30], out: 40, w: 450, ...LUNGE }, past: { lean: 20, yaw: -40, n: [70, 60], f: [-44, 20], out: 40, w: 520, ...LUNGE } }, // the staff goes once round like a planet
+  starfall: { limb: "w", hop: 58, wind: { lean: -14, head: -10, yaw: 40, n: [170, 196], f: [150, 190], out: 30, w: 214, N: { a: [-6, -50] }, F: { a: [22, -34] } }, hit: { lean: 38, yaw: -14, n: [66, 60], f: [56, 60], w: 70, ...DEEP }, past: { lean: 46, head: -10, yaw: -20, n: [30, 20], f: [24, 24], w: 24, ...DEEP } }, // floats up, hangs there, and drops a star
+  starlift: { limb: "f", hop: 30, wind: { lean: 6, head: 10, yaw: 40, n: [20, 70], f: [-6, 60], w: 176, out: 24, N: { a: [-6, -26] }, F: { a: [10, -20] } }, hit: { lean: -12, head: -20, yaw: 52, n: [34, 84], f: [150, 172], w: 178, out: 36, N: { a: [-12, -34] }, F: { a: [12, -22] } }, past: { lean: -8, head: -14, yaw: 50, n: [32, 82], f: [140, 176], w: 177, out: 34, N: { a: [-8, -24] }, F: { a: [10, -16] } } }, // lifts one hand, and the sky answers
+
   // ----- In the air -----
   airpunch: { limb: "n", wind: { lean: -4, yaw: 60, n: [0, 96], f: [40, 110], ...TUCK }, hit: { lean: 32, yaw: -26, n: [72, 68], f: [-30, 20], ...TRAIL }, past: { lean: 34, yaw: -36, n: [54, 44], f: [-30, 30], ...TRAIL } },
   airsmash: { limb: "n", wind: { lean: -24, head: -8, yaw: 24, n: [188, 214], f: [178, 210], ...TUCK }, hit: { lean: 44, yaw: -8, n: [62, 54], f: [56, 50], ...TRAIL }, past: { lean: 56, yaw: -10, n: [20, 0], f: [16, 0], ...TRAIL } },
@@ -164,6 +170,7 @@ const FORMS = [
   "cut/buttend rise/hookpull cleave/elbow shoulder/skewer lowcut/stomp overhead/cleave spincut/leapcut riser/uplift leapcut/dashcut aircut aircleave skyfall swordfire/heave", // Thor: an axe swung the way weather moves
   "rimshot/bash twirl/cut rimspin/thunderclap side/bash lowspin/lowcut overhead/rimspin spincut/gatedrop bashrise/riser gatedrop/dashcut aircut/airkick aircleave/airwheel skyhurl swordfire/throwfire", // Captain Winter: never still, shield and hammer taking turns
   "cut/grasp halfmoon/reverse grasp/draw riftdash/shoulder lowcut/drag riftfall/thrust spincut/halfmoon rise/uplift riftdash/riftfall aircut aircleave engulf throwfire/swordfire", // Void: slow, upright, and suddenly there
+  "thrust/mindpush cut/reverse mindpush/buttend glide/farthrust lowcut/drag starfall/spincut orbitspin/overhead uplift/riser farthrust/starfall aircut aircleave starlift throwfire/swordfire", // Star X: a staff for those who come close, an open hand for the rest
 ].map(line => Object.fromEntries("l1 l2 l3 step low heavy heavy2 launch long airL airH special fire".split(" ").map((k, i) => [k, line.split(" ")[i].split("/")])));
 
 // ===== Turning the descriptions into angles =====
