@@ -67,7 +67,8 @@ io.engine.on("connection", raw => {
 
 process.on("uncaughtException", e => { if (e.syscall === "listen") throw e; console.error("Went on after an error:", e); });
 process.on("unhandledRejection", e => console.error("Went on after an error:", e));
-server.headersTimeout = 10000; server.requestTimeout = 20000; server.maxHeadersCount = 60; // nobody may hold a request open for long
+// Render keeps connections open and uses them again, up to 75 seconds later. If we close one first, a visitor gets "502 Bad Gateway".
+server.keepAliveTimeout = server.headersTimeout = 120000; server.requestTimeout = 125000; server.maxHeadersCount = 60;
 
 app.disable("x-powered-by");
 app.use((req, res, next) => {
