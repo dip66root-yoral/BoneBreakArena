@@ -22,6 +22,9 @@ let W = 1280, H = 720, OX = 0, OY = 0, GROUND = 610, EDGE = 0; // EDGE: kept cle
 const TICK = 1000 / 60, TAU = Math.PI * 2;
 const { CHARS, IN } = Sim;
 const params = new URLSearchParams(location.search);
+// The only gate from text to page content: the server's rules make the browser refuse all others. Use it for our own words, never for anything another player sent.
+const ownGate = globalThis.trustedTypes ? trustedTypes.createPolicy("bonebreak", { createHTML: html => html }) : { createHTML: html => html };
+const ownHTML = (el, html) => { el.innerHTML = ownGate.createHTML(html); };
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -1774,7 +1777,7 @@ async function takePlace() {
 }
 ARENAS.forEach((a, i) => {
   const el = document.createElement("button"); el.className = "place";
-  el.innerHTML = `<img src="arena/cards/${a.id}.webp" alt="" draggable="false"><span>${a.name}</span>`;
+  ownHTML(el, `<img src="arena/cards/${a.id}.webp" alt="" draggable="false"><span>${a.name}</span>`);
   el.addEventListener("click", () => (i === pick.arena ? takePlace() : setPlace(i))); $("places").append(el);
 });
 
@@ -1819,7 +1822,7 @@ function drawCards() {
     el.hidden = i === 1 && !second;
     el.classList.toggle("locked", pick.locked[i]);
     el.style.setProperty("--c", LOOKS[pick.chars[i]].card);
-    el.innerHTML = `<h3${c.name.length > 10 ? ' class="long"' : ""}>${c.name}</h3><p>${c.title}<em>${c.arm}</em></p>` + ["speed", "power", "range"].map(s => `<span class="stat">${s[0].toUpperCase() + s.slice(1)}<i style="--v:${c.stats[s]}"></i></span>`).join("") + `<b>${c.special}</b><small>${c.specialInfo}</small>`;
+    ownHTML(el, `<h3${c.name.length > 10 ? ' class="long"' : ""}>${c.name}</h3><p>${c.title}<em>${c.arm}</em></p>` + ["speed", "power", "range"].map(s => `<span class="stat">${s[0].toUpperCase() + s.slice(1)}<i style="--v:${c.stats[s]}"></i></span>`).join("") + `<b>${c.special}</b><small>${c.specialInfo}</small>`);
     if (second || i === 0) world3d.hurry(pick.chars[i]);
   }
 }
@@ -1828,7 +1831,7 @@ CHARS.forEach((c, i) => {
   const el = document.createElement("button");
   el.className = "card";
   el.style.setProperty("--c", LOOKS[i].card);
-  el.innerHTML = `<img src="portraits/${c.id}.webp" alt="" draggable="false"><span${c.name.length > 10 ? ' class="long"' : ""}>${c.name}</span><i class="badge one">P1</i><i class="badge two">P2</i>`;
+  ownHTML(el, `<img src="portraits/${c.id}.webp" alt="" draggable="false"><span${c.name.length > 10 ? ' class="long"' : ""}>${c.name}</span><i class="badge one">P1</i><i class="badge two">P2</i>`);
   el.setAttribute("aria-label", `${c.name}, ${c.title}`);
   el.addEventListener("mouseenter", () => { if (!thumbs.on && screen === "select" && !el.disabled) { choose(i, false); audio.play("tick"); } });
   el.addEventListener("click", () => { if (screen === "select") choose(i, !thumbs.on || pick.chars[mySlot()] === i); });
@@ -1999,7 +2002,7 @@ const strikes = $("strikes");
 function sparkAt(x, y, big) {
   const el = document.createElement("div"), turn = Math.random() * 360; el.className = big ? "strike" : "strike small";
   el.style.left = `${x}px`; el.style.top = `${y}px`;
-  el.innerHTML = '<b></b><i class="ring"></i>' + (calm ? "" : Array.from({ length: big ? 8 : 4 }, (_, i, n = big ? 8 : 4) => `<i class="ember" style="--a:${turn + i * 360 / n + Math.random() * 24}deg;--d:${34 + Math.random() * 40}px"></i>`).join(""));
+  ownHTML(el, '<b></b><i class="ring"></i>' + (calm ? "" : Array.from({ length: big ? 8 : 4 }, (_, i, n = big ? 8 : 4) => `<i class="ember" style="--a:${turn + i * 360 / n + Math.random() * 24}deg;--d:${34 + Math.random() * 40}px"></i>`).join("")));
   strikes.append(el); setTimeout(() => el.remove(), 480);
   while (strikes.children.length > 5) strikes.firstChild.remove();
 }

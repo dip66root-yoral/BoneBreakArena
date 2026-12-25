@@ -70,14 +70,18 @@ process.on("unhandledRejection", e => console.error("Went on after an error:", e
 // Render keeps connections open and uses them again, up to 75 seconds later. If we close one first, a visitor gets "502 Bad Gateway".
 server.keepAliveTimeout = server.headersTimeout = 120000; server.requestTimeout = 125000; server.maxHeadersCount = 60;
 
+// Where the page may connect to: only this server. The browser is told its name by Render, never by what a visitor sends
+const HOME = process.env.RENDER_EXTERNAL_HOSTNAME ? `'self' wss://${process.env.RENDER_EXTERNAL_HOSTNAME}` : "'self' ws:";
 app.disable("x-powered-by");
 app.use((req, res, next) => {
   if (!allowed("files", addressOf(req), MAX_REQUESTS)) return res.status(429).set("Retry-After", "60").send("Too many requests. Try again in a minute.");
   res.set({
-    // The page may only run its own scripts, and no other website may show it inside its own page
-    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' ws: wss: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    // The page may only run its own scripts and talk to its own server, no other website may show it inside its own page,
+    // and text can only become page content through the one gate in game.js (ownHTML). So nobody can bring their own code to a player.
+    "Content-Security-Policy": `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src ${HOME} data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types bonebreak bonebreak-sounds`,
     "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=()", "Strict-Transport-Security": "max-age=31536000",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), display-capture=(), usb=(), serial=(), hid=(), bluetooth=(), payment=(), clipboard-read=()", "Strict-Transport-Security": "max-age=31536000",
+    "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin",
   });
   next();
 });

@@ -90,7 +90,8 @@
       const here = () => { const n = left.values().next().value; if (n) { left.delete(n); this.sound(n); setTimeout(here, 40); } };
       try {
         const code = await (await fetch("sounds.js")).text(), at = URL.createObjectURL(new Blob([code, "\nonmessage = e => { for (const n of e.data) { const s = Sounds.render(n); postMessage([n, s], [s.buffer]); } };"], { type: "text/javascript" }));
-        const w = new Worker(at); this.worker = true;
+        const gate = globalThis.trustedTypes && trustedTypes.createPolicy("bonebreak-sounds", { createScriptURL: url => { if (url !== at) throw new TypeError("only our own sounds"); return url; } });
+        const w = new Worker(gate ? gate.createScriptURL(at) : at); this.worker = true;
         w.onerror = () => { this.worker = false; w.terminate(); here(); };
         w.onmessage = ({ data: [n, s] }) => { left.delete(n); this.kept[n] ??= this.keep(s); if (!left.size) { w.terminate(); URL.revokeObjectURL(at); } };
         w.postMessage([...left]);
