@@ -163,6 +163,22 @@ function sparks(x, y, dir, n, speed, color) {
     addBit("spark", x, y, Math.cos(a) * v * dir, Math.sin(a) * v - 2, rand(10, 24), rand(1.5, 3.5), i % 3 ? color : "#fff3df");
   }
 }
+// A blow that lands: a hard flash where it touches, then what comes off the body. A blade opens a line and throws blood along it,
+// a weapon without an edge knocks out splinters of light, a fist shakes off sweat and dust.
+function wound(e, look, arm) {
+  const hard = e.special ? 1 : e.heavy ? 0.7 : 0.25, hurt = views[1 - e.i], drops = (INSIDE[hurt.char] || FLESH)[2], blood = (INSIDE[hurt.char] || FLESH)[0], n = calm ? 0.5 : 1, magic = e.special || e.burn;
+  hurt.body.struck(e.x, -e.y, e.dir, hard, arm === "blade"); hurt.jolt = 0.35 + hard * 0.65;
+  cam.kick += e.dir * (0.010 + 0.034 * hard);
+  flash(e.x, e.y, 60 + 80 * hard, magic ? look.glow : "#ffe2b8", 6 + Math.round(8 * hard)); addBit("star", e.x, e.y, 0, 0, 5 + Math.round(3 * hard), 22 + 34 * hard, magic ? look.glow : "#ffdcae");
+  if (arm === "blade") addBit("slash", e.x, e.y, e.dir, rand(-0.9, 0.9), 9 + Math.round(4 * hard), 38 + 62 * hard, "#fff1dc");
+  const wide = arm === "blade" ? 0.45 : 0.9, much = (arm === "blade" ? 1.5 : arm ? 1 : 0.7) * n;
+  for (let i = 0; i < (10 + 34 * hard) * much; i++) { const a = rand(-wide, wide) - 0.25, v = rand(0.15, 1) ** 1.5 * (9 + 15 * hard); addBit("ink", e.x, e.y + rand(-6, 6), Math.cos(a) * v * e.dir, Math.sin(a) * v - 1, rand(20, 44), rand(0.6, 1.5 + 1.5 * hard), i % 4 ? blood : drops); }
+  for (let i = 0; i < 2 + 4 * hard; i++) addBit("mist", e.x + rand(-6, 6), e.y + rand(-8, 8), e.dir * rand(1, 4 + 5 * hard), rand(-1.6, 0.6), rand(12, 24), rand(8, 15 + 14 * hard), blood);
+  if (arm !== "blade") for (let i = 0; i < (8 + 14 * hard) * n; i++) { const a = rand(-1.5, 1.5), v = rand(0.2, 1) * (7 + 9 * hard); addBit("sweat", e.x + rand(-8, 8), e.y + rand(-10, 10), Math.cos(a) * v * e.dir, Math.sin(a) * v - 2, rand(12, 26), rand(0.7, 1.9), "#ffe9d2"); }
+  if (arm || magic) sparks(e.x, e.y, e.dir, (6 + 16 * hard) * n, 10 + 9 * hard, magic ? look.glow : "#ffb35c");
+  if (e.heavy) dust(hurt.sx || e.x, 5 + 8 * hard, 4 + 4 * hard);
+  if (magic) ring(e.x, e.y, 24 + 26 * hard, look.glow);
+}
 function ink(x, y, dir, n, speed) {
   for (let i = 0; i < n; i++) addBit("ink", x, y, dir * rand(1, speed), rand(-speed, speed * 0.3), rand(18, 36), rand(1, 3.6), i % 3 ? "#6a0907" : "#8f120c");
 }
@@ -180,13 +196,14 @@ function clearEffects() { bits = []; popups = []; lights = []; blasts = []; patc
 
 function updateEffects() {
   for (const b of bits) {
-    b.life--; b.x += b.vx; b.y += b.vy;
+    b.life--; if (b.kind === "slash") continue;
+    b.x += b.vx; b.y += b.vy;
     if (b.kind === "spark") { b.vx *= 0.9; b.vy = b.vy * 0.9 + 0.35; }
-    else if (b.kind === "ink" || b.kind === "rock") {
+    else if (b.kind === "ink" || b.kind === "rock" || b.kind === "sweat") {
       b.vx *= 0.96; b.vy += 0.6;
       if (b.y > 0) { b.y = 0; b.vx = b.vy = 0; }
     } else if (b.kind === "ember") { b.vx += rand(-0.15, 0.15); b.vy -= 0.04; }
-    else { b.vx *= 0.93; b.vy *= 0.95; }
+    else if (b.kind !== "slash") { b.vx *= 0.93; b.vy *= 0.95; }
   }
   bits = bits.filter(b => b.life > 0);
   for (const p of popups) { p.life--; p.y -= p.life > 38 ? 1.8 : 0.35; }
@@ -212,7 +229,8 @@ function drawBits() {
       const turn = b.y === 0 ? b.size : b.size + b.life * 0.09 * (b.vx < 0 ? -1 : 1), c = Math.cos(turn), n = Math.sin(turn), at = (x, y) => [b.x + (x * c - y * n) * b.size, b.y + (x * n + y * c) * b.size];
       ctx.globalAlpha = Math.min(1, t * 3); ctx.fillStyle = b.color; ctx.beginPath(); ctx.moveTo(...at(-1.2, -0.3)); ctx.lineTo(...at(-0.2, -1)); ctx.lineTo(...at(1.2, -0.5)); ctx.lineTo(...at(0.9, 0.7)); ctx.lineTo(...at(-0.6, 0.9)); ctx.fill();
       ctx.fillStyle = "rgba(255,150,90,.28)"; ctx.beginPath(); ctx.moveTo(...at(-1.2, -0.3)); ctx.lineTo(...at(-0.2, -1)); ctx.lineTo(...at(1.2, -0.5)); ctx.lineTo(...at(0, 0)); ctx.fill(); // its lit side
-    } else if (b.kind === "dust") glow(b.x, b.y, b.size * (2.4 - t), b.color, t * 0.35);
+    } else if (b.kind === "mist") glow(b.x, b.y, b.size * (2.6 - 1.6 * t), b.color, t * 0.6);
+    else if (b.kind === "dust") glow(b.x, b.y, b.size * (2.4 - t), b.color, t * 0.35);
   }
   ctx.globalCompositeOperation = "lighter";
   for (const b of bits) {
@@ -221,6 +239,12 @@ function drawBits() {
       ctx.globalAlpha = t; ctx.strokeStyle = b.color; ctx.lineWidth = b.size * t; ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 2.4, b.y - b.vy * 2.4); ctx.stroke();
     } else if (b.kind === "ember") glow(b.x, b.y, b.size * 2.5, b.color, t);
+    else if (b.kind === "sweat") { ctx.globalAlpha = Math.min(0.75, t * 1.5); ctx.strokeStyle = b.color; ctx.lineWidth = b.size; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 0.9 - 0.4, b.y - b.vy * 0.9); ctx.stroke(); }
+    else if (b.kind === "star") { // the moment of contact: a small burst of hard light, gone at once
+      const r = b.size * (1.15 - 0.5 * t), k = t * t; glow(b.x, b.y, r * 1.1, b.color, k); glow(b.x, b.y, r * 0.4, "#ffffff", t);
+      ctx.fillStyle = b.color; ctx.globalAlpha = 0.85 * t; ctx.beginPath(); for (let i = 0; i < 14; i++) { const a = i / 14 * TAU + b.size, q = i % 2 ? r * 0.13 : r * (0.55 + 0.75 * ((i * 37 % 11) / 11)) * (0.5 + 0.5 * k); ctx.lineTo(b.x + Math.cos(a) * q, b.y + Math.sin(a) * q); } ctx.fill(); }
+    else if (b.kind === "slash") { // the edge of a blade catching the light on its way through
+      const w = b.size * 0.045 * t; ctx.save(); ctx.translate(b.x + (1 - t) * 18 * Math.sign(b.vx || 1), b.y); ctx.rotate(b.turn ??= b.vy || 0.3); ctx.globalAlpha = t; ctx.fillStyle = b.color; ctx.beginPath(); ctx.moveTo(-b.size, 0); ctx.quadraticCurveTo(0, -w * 2, b.size, 0); ctx.quadraticCurveTo(0, w, -b.size, 0); ctx.fill(); ctx.restore(); }
     else if (b.kind === "ring" || b.kind === "flatring") {
       const r = b.size * (1 - 0.7 * t * t);
       ctx.globalAlpha = t * 0.8; ctx.strokeStyle = b.color; ctx.lineWidth = 0.8 + 2.6 * t;
@@ -290,16 +314,13 @@ function showEvent(e) {
     for (let i = 0; i < 26; i++) addBit("ember", f.x + rand(-60, 60), f.y - rand(0, 180), rand(-1, 1), rand(-3, -0.5), rand(24, 50), rand(1.5, 4), look.glow);
   } else if (e.k === "hit") {
     audio.hit({ damage: e.dmg, heavy: e.heavy || e.special, launch: f.st === "attack" && f.move === "launch", combo: e.combo, stop: game.s.freeze / 60, pan: sideOf(e.x), throat: speaker(1 - e.i).throat, arm: e.burn ? null : struckWith(e.i) });
-    sparks(e.x, e.y, e.dir, e.heavy ? 26 : 12, e.heavy ? 17 : 11, look.glow);
-    ink(e.x, e.y, e.dir, e.heavy ? 24 : 9, e.heavy ? 12 : 8);
-    flash(e.x, e.y, e.heavy ? 150 : 90, look.glow, e.heavy ? 12 : 7);
-    ring(e.x, e.y, e.heavy ? 40 : 22, look.glow);
+    wound(e, look, e.burn ? null : struckWith(e.i));
     if (e.heavy) { shake = Math.max(shake, e.special ? 20 : 13); }
     const hurt = game.s.f[1 - e.i], above = overhead(1 - e.i); // numbers sit above the head, clear of both bodies
     popup(hurt.x, above, String(e.dmg), e.heavy ? 30 : 22, e.heavy ? "#ffd9a0" : BONE);
     if (game.s.f[1 - e.i].st === "frozen") { play("freeze", e.x); popup(hurt.x, above - 34, "Frozen", 30, "#bfeaff"); frost(e.x, 40); }
     if (e.burn) { play("boom", e.x); blast(e.x, e.y, 105, e.char); views[1 - e.i].burning = 80; views[1 - e.i].burnt = e.char; for (let i = 0; i < 3; i++) scorch(hurt.x + rand(-60, 60), rand(20, 34), e.char, 70); }
-    else if (e.heavy) blast(e.x, e.y, e.special ? 125 : 66, e.char, e.special ? 28 : 18);
+    else if (e.special) blast(e.x, e.y, 125, e.char, 28);
     if (thumbs.on && !audio.quiet && navigator.vibrate && e.heavy) navigator.vibrate(e.special ? 45 : 22);
     if (e.counter) popup(hurt.x, above - 32, "Counter", 24, "#ff9a6b");
     if (e.armored) popup(hurt.x, above - 32, "Armored", 24, "#ffb066");
@@ -514,7 +535,8 @@ function hideBodies() { for (const k in bodies) bodies[k].root.visible = false; 
 
 function makeView(char, side, alt) {
   const body = bodyFor(char, side, alt); body.heal(); body.warm();
-  return { char, side, look: LOOKS[char], body, pose: IDLE[char].slice(), clock: 0, lastX: null, streak: [],
+  body.clean(); body.felt.blood.value.set((INSIDE[char] || FLESH)[0]);
+  return { char, side, look: LOOKS[char], body, jolt: 0, pose: IDLE[char].slice(), clock: 0, lastX: null, streak: [],
            px: 0, py: 0, ox: 0, oy: 0, flash: 0, nometer: 0, cold: 0, burning: 0, burnt: -1, ice: 0, joints: null, stand: null, scene: null, away: false,
            from: IDLE[char].slice(), act: IDLE[char].slice(), seq: -1, spin: 0, hold: 1, hop: 0, shift: 0, foot: null, trail: [], hurt: {}, took: "head", airtime: 0,
            speed: new Array(14).fill(0), fall: "back", pain: 0, effort: 0, blink: 0, since: 0, was: "", seen: 0, absorb: 0, tired: 0, pivot: 0, faced: 0,
@@ -527,6 +549,7 @@ function updateView(v, f, frozen, scene = null) {
   v.clock++;
   if (v.body.pieces) { v.hidden = false; return; } // cut apart: nothing left to pose
   if (v.flash > 0) v.flash--;
+  v.body.tremble(); if (f.hp >= CHARS[f.char].hp && v.body.wounds) v.body.clean(); // a new round
   if (v.nometer > 0) v.nometer--;
   if (v.cold > 0) v.cold--;
   if (v.burning > 0) v.burning--;
@@ -558,6 +581,7 @@ function updateView(v, f, frozen, scene = null) {
     if (target.spinTurn) target[11] = target.spinTurn;
     if (Math.abs(v.pose[10] - target[10]) > 270) v.pose[10] = nearest(v.pose[10], target[10]); // after a full twirl
     for (const i of target.exact ? [10, 11] : [11]) v.pose[i] -= 360 * Math.round((v.pose[i] - target[i]) / 360); // the short way round
+    if (v.jolt && !frozen) { v.speed[0] -= 5 * v.jolt; v.speed[1] -= 13 * v.jolt; for (const i of [2, 3, 4, 5]) v.speed[i] += (i % 2 ? 16 : 9) * v.jolt; v.jolt = 0; } // the head snaps back and the arms fly up, a moment after the blow
     const loose = !frozen && !target.exact && (f.st === "idle" || f.st === "walk" || f.st === "hit" && !target.spinTurn && f.y === 0);
     for (let i = 0; i < 14; i++) {
       const gap = target[i] - v.pose[i];
@@ -602,14 +626,14 @@ function placeFighter(f, v, alpha) {
   if (v.body.pieces) { v.body.root.visible = true; v.body.updateShadows(); v.body.effect(0, null, 0); return; }
   const x = lerp(v.px, f.x, alpha) + v.ox, y = lerp(v.py, f.y, alpha) + v.oy;
   v.sx = x; v.sy = y;
-  const jitter = v.scene ? (calm ? 0 : v.scene.shake * Math.sin(v.clock * 2.6)) : v.ice > 0.9 && f.stun < 26 && !calm ? Math.sin(v.clock * 2.4) * 2 : 0; // about to break free
+  const jitter = v.scene ? (calm ? 0 : v.scene.shake * Math.sin(v.clock * 2.6)) : v.ice > 0.9 && f.stun < 26 && !calm ? Math.sin(v.clock * 2.4) * 2 : v.body.shiver > 0.3 && game.s.freeze > 0 && !calm ? Math.sin(clock * 2.6) * 2.4 : 0; // about to break free
   const spin = f.st === "attack" && CHARS[f.char].moves[f.move].rise && f.t > 5 && f.t < 24 ? (f.t - 5) * 0.7 : v.spin * Math.PI / 180 + (f.st === "win" ? Math.min(0.75, v.since * 0.04) : 0);
   world3d.place(v.body, x + jitter, -y + v.hop, f.face, spin);
   v.body.root.visible = !v.hidden;
   const charge = f.st === "attack" && f.move === "special" && f.t < CHARS[f.char].moves.special.startup;
   if (v.scene) return v.body.effect(0, ...v.scene.tint);
   const color = v.ice > 0.05 ? "#8fdcff" : charge ? v.look.glow : null;
-  v.body.effect(v.flash > 0 ? Math.min(0.09, v.flash * 0.02) : 0, color, v.ice > 0.05 ? v.ice * 0.75 : charge ? 0.1 + 0.05 * Math.sin(v.clock * 0.5) : 0);
+  v.body.effect(v.flash > 0 ? Math.min(0.015, v.flash * 0.004) : 0, color, v.ice > 0.05 ? v.ice * 0.75 : charge ? 0.1 + 0.05 * Math.sin(v.clock * 0.5) : 0);
 }
 
 // ===== 7. Attack effects ====================================================
@@ -884,10 +908,11 @@ function drawShots(s, clock) {
 
 // ===== 8. Camera and scene ==================================================
 
-const cam = { x: 800, y: 0, z: 1.1 };
+const cam = { x: 800, y: 0, z: 1.1, turn: 0, tilt: 0, kick: 0 };
 let views = [], punch = 0, dim = 0, bars = 0, koFlash = 0, clock = 0, showBoxes = false;
 
-function world() { ctx.translate(W / 2, GROUND); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y); }
+// The flat effects are laid over the 3D picture. When the camera swings round (cam.turn, cam.tilt) they are squeezed the same way.
+function world() { ctx.translate(W / 2, GROUND - 250); ctx.scale(cam.z * Math.cos(cam.turn), cam.z * Math.cos(cam.tilt)); ctx.translate(-cam.x, 250 / cam.z - cam.y); }
 
 const casting = s => {
   for (let i = 0; i < 2; i++) {
@@ -931,6 +956,27 @@ function updateCamera(s) {
   bars += ((who >= 0 || koing ? 1 : 0) - bars) * 0.16;
 }
 
+/*
+ * The camera swings round the fighters. In the fight only a little, leaning to the side they have gone to, with a knock from every
+ * blow. For entrances, specials and the end of a round it goes further. The arena's layers stand at different depths, so they slide
+ * past each other as it moves.
+ */
+function swing(s) {
+  cam.kick *= 0.84; if (calm) { cam.turn = cam.tilt = 0; return; }
+  const enters = Sim.entranceOf(s), who = casting(s), koing = s.phase === "ko" && s.pt < Sim.KO_SLOW_TICKS && s.winner >= 0, winner = s.phase === "ko" && !koing && s.winner >= 0;
+  let turn = clamp((cam.x - 800) / 800, -1, 1) * 0.085 + Math.sin(clock * 0.0085) * 0.035, tilt = 0.012, speed = 0.035;
+  if (inVersus(s)) { turn = tilt = 0; speed = 1; }
+  else if (enters >= 0) {
+    const f = s.f[enters], t = entranceTime(s), blow = arriving(s).blow; if (staring(s) >= 0) { cam.turn = cam.tilt = 0; return; } // face to face
+    turn = f.face * (t < blow ? lerp(-0.2, 0.06, smooth(unit(t / blow))) : lerp(0.17, 0.05, slide(unit((t - blow) / 90)))); tilt = -0.02; speed = 1;
+  } else if (s.phase === "finisher") {
+    const f = s.f[s.winner], t = finishTime(s), blow = FINISHERS[f.char].blow; turn = f.face * (t < blow ? lerp(-0.13, 0.1, smooth(unit(t / blow))) : lerp(0.15, -0.05, smooth(unit((t - blow) / 110)))); tilt = 0.015; speed = s.pt < 18 ? 1 : 0.2;
+  } else if (who >= 0) { turn = s.f[who].face * -0.17; tilt = -0.02; speed = 0.16; }
+  else if (koing) { turn = s.f[s.winner].face * 0.17; tilt = 0.02; speed = 0.05; }
+  else if (winner) { turn = Math.sin(s.pt * 0.012) * 0.17; tilt = 0; speed = 0.04; }
+  cam.around = speed === 1 ? turn : lerp(cam.around ?? 0, turn, speed); cam.tilt = lerp(cam.tilt, tilt, speed); cam.turn = clamp(cam.around + cam.kick, -0.22, 0.22);
+}
+
 function drawFight(s, alpha) {
   const versus = inVersus(s);
   hideBodies();
@@ -938,7 +984,8 @@ function drawFight(s, alpha) {
   const sx = shake > 0.4 && !calm ? rand(-shake, shake) : 0, sy = shake > 0.4 && !calm ? rand(-shake, shake) * 0.7 : 0;
   const enters = Sim.entranceOf(s);
   for (let i = 0; i < 2; i++) placeFighter(views[i].stand || s.f[i], views[i], alpha);
-  const l = lights[lights.length - 1];
+  let l = lights[lights.length - 1]; const shot = s.shots.find(p => p.y !== undefined && p.kind !== "shield"); // fire in the air lights up whoever it flies past
+  if (shot && (!l || l.life / l.max * l.r < 110)) l = { x: shot.x, y: shot.y, r: 210, color: shot.kind === "flame" ? fireColor(shot.char) : views[shot.own].look.glow, life: 1, max: 1 };
   // The arena burns higher from round to round, and when somebody is nearly beaten
   const low = s.phase === "fight" && s.f.some(f => f.hp < CHARS[f.char].hp * 0.25);
   world3d.heat = lerp(world3d.heat, game.show ? 0.85 : clamp(0.3 + (s.round - 1) * 0.35 + (low ? 0.4 : 0), 0, 1), 0.02);
@@ -1910,7 +1957,7 @@ function tickShow() {
     for (let i = 0; i < 2; i++) updateView(views[i], s.f[i], s.freeze > 0);
     updateEffects();
     const z = clamp((screen === "title" ? 1150 : 760) / (Math.abs(p.x - q.x) + 385), 0.98, 1.5), half = W / 2 / cam.z;
-    cam.z += (z - cam.z) * 0.05; cam.y += (0 - cam.y) * 0.1; const x = inYard((p.x + q.x) / 2 - center() / cam.z, half, 40 + OX * 1.4); cam.x += (x - cam.x) * 0.08;
+    cam.z += (z - cam.z) * 0.05; cam.y += (0 - cam.y) * 0.1; const x = inYard((p.x + q.x) / 2 - center() / cam.z, half, 40 + OX * 1.4); cam.x += (x - cam.x) * 0.08; swing(s);
   });
 }
 
@@ -1918,7 +1965,7 @@ function updateMenus() {
   if (screen === "gate") return watchGate();
   if (screen !== "select" && screen !== "place") return tickShow();
   hero.fight = null; hideBodies(); updateEffects();
-  cam.x = 800; cam.y = 0; cam.z = 1.12; world3d.heat = lerp(world3d.heat, 1, 0.03);
+  cam.x = 800; cam.y = 0; cam.z = 1.12; cam.tilt = 0; cam.turn = cam.around = calm ? 0 : Math.sin(clock * 0.008) * 0.03; world3d.heat = lerp(world3d.heat, 1, 0.03);
   const [a, b] = pick.chars, big = c => (c === 2 || c === 7 ? 1.75 : 1.95), aside = 330 + (OX - EDGE) * 0.55;
   pose(0, a, false, 800 - aside, 1, -0.12, big(a), pick.locked[0], -40);
   if (pick.mode === "online" || pick.turn >= 1) pose(1, b, a === b, 800 + aside, -1, -0.12, big(b), pick.locked[1], -40);
@@ -2130,7 +2177,7 @@ function tick() {
     hearRushes(s); callLines(game.auth || s);
     playEntrance(s); playFinisher(s);
     for (let i = 0; i < 2; i++) { updateView(views[i], views[i].stand || s.f[i], s.freeze > 0, views[i].scene); if (views[i].away) views[i].hidden = true; views[i].ox *= 0.82; views[i].oy *= 0.82; }
-    updateCamera(s); updateHud(s); if (!landing(s) && !(bracing(s) > 0 && clock % 3)) updateEffects(); // sparks and stones slow down with the scene
+    updateCamera(s); swing(s); updateHud(s); if (!landing(s) && !(bracing(s) > 0 && clock % 3)) updateEffects(); // sparks and stones slow down with the scene
     if (koFlash > 0) koFlash--;
   } else if (!game) updateMenus();
   if (thumbs.on) {

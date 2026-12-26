@@ -9,7 +9,7 @@
  * 1 unit is 1 pixel at normal zoom. The fight happens on the line z = 0, x from 0 to 1600, floor at y = 0.
  */
 import * as THREE from "./vendor/three.module.js";
-import { Fighter3D, load, image, details, isLoaded, options, shared, VIGNETTE } from "./fighters.js";
+import { Fighter3D, load, image, details, isLoaded, options, shared, VIGNETTE, LAMP, LAMPS, SUNLIT } from "./fighters.js";
 import { PLACES } from "./places.js";
 
 const W = 1280, H = 720, FOV = 32, // the middle of the picture; frame() shows more around it when the window has another shape
@@ -40,11 +40,12 @@ export class Stage {
     this.ids = []; this.jobs = {};
     // The courtyard is drawn into its own, smaller picture. When a computer needs help, only that picture loses
     // detail, so it looks out of focus behind fighters who stay sharp.
-    this.back = new THREE.WebGLRenderTarget(16, 16, { depthBuffer: !this.software, stencilBuffer: !this.software, generateMipmaps: false });
+    this.back = new THREE.WebGLRenderTarget(16, 16, { depthBuffer: false, generateMipmaps: false });
     this.yard = new THREE.Scene(); this.yard.background = new THREE.Color(0);
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { map: { value: this.back.texture } }, depthTest: false, depthWrite: false,
       vertexShader: "varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }", fragmentShader: "varying vec2 u; uniform sampler2D map; void main(){ gl_FragColor=vec4(texture2D(map,u).rgb,1.); }" }));
     sheet.frustumCulled = false; sheet.renderOrder = -1; this.scene.add(sheet);
+    if (!this.software) this.hangLamp();
     this.embers = { value: 1 }; this.tall = { value: 720 }; this.tallFront = { value: 720 }; this.calm = false; // calm: no bright flashes
     this.flames = new THREE.Texture(); this.flames.generateMipmaps = false; this.flames.minFilter = THREE.LinearFilter; this.fire = image("fire/flame.webp").then(i => { this.flames.image = i; this.flames.needsUpdate = true; }).catch(() => {});
     this.go("temple");
@@ -55,6 +56,33 @@ export class Stage {
   open(canvas) {
     const smooth = remembered() !== "low";
     return new THREE.WebGLRenderer({ canvas, antialias: smooth, alpha: false, stencil: false, powerPreference: "high-performance" });
+  }
+
+  // ----- Shadows -----
+  // The lamp gets a picture of its own of the fighters, holding only how far away they are. Whatever is further away than that is in the shadow.
+  hangLamp() {
+    const depth = new THREE.DepthTexture(1536, 1024, THREE.UnsignedIntType); depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter;
+    this.night = new THREE.WebGLRenderTarget(1536, 1024, { depthTexture: depth, generateMipmaps: false }); this.casters = new THREE.Scene(); shared.sunMap.value = depth;
+    this.side = new THREE.Vector3(0, 1, 0).cross(LAMP).normalize(); this.up = LAMP.clone().cross(this.side); this.eye = new THREE.Camera();
+    // What falls on the floor: sharp at the feet, softer the higher up the body it comes from
+    this.fallen = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      uniforms: { ...shared, tint: this.tint }, transparent: true, depthTest: false, depthWrite: false,
+      vertexShader: "uniform mat4 sun; varying vec3 s; varying float z; void main(){ vec4 w=modelMatrix*vec4(position,1.); z=w.z; s=(sun*w).xyz*.5+.5; gl_Position=projectionMatrix*viewMatrix*w; }",
+      fragmentShader: `precision highp sampler2DShadow; varying vec3 s; varying float z; ${SUNLIT}
+        void main(){ if(s.x<0.||s.x>1.||s.y<0.||s.y>1.) discard; float wide=1.+max(-z,0.)*.055, turn=6.283*fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))), k=0.;
+          for(int i=0;i<10;i++){ float a=turn+float(i)*2.39996, r=wide*sqrt((float(i)+.5)/10.); k+=1.-tap(s,r*vec2(cos(a),sin(a))); }
+          k*=.1*(1.-.35*smoothstep(0.,170.,-z)); gl_FragColor=vec4(.012,.002,.003,k*.72); }`,
+    })); this.fallen.frustumCulled = false; this.fallen.renderOrder = 2.5; this.yard.add(this.fallen);
+  }
+  castShadows(on) {
+    shared.sunOn.value = on ? 1 : 0; if (this.fallen) this.fallen.visible = on; if (!on) return;
+    let l = 1e9, r = -1e9, b = 1e9, t = -1e9, x0 = 1e9, x1 = -1e9, y1 = 0;
+    for (const f of this.fighters) if (f.root.visible) f.reaches((p, w) => { const u = p.dot(this.side), v = p.dot(this.up); l = Math.min(l, u - w); r = Math.max(r, u + w); b = Math.min(b, v - w); t = Math.max(t, v + w); x0 = Math.min(x0, p.x - w); x1 = Math.max(x1, p.x + w); y1 = Math.max(y1, p.y + w); });
+    // Grows in steps and moves by whole dots, so the edges of the shadows do not crawl
+    const w = Math.ceil((r - l) / 96) * 96, h = Math.ceil((t - b) / 64) * 64, u = Math.round((l + r) / 2 / w * 1536) * w / 1536, v = Math.round((b + t) / 2 / h * 1024) * h / 1024, far = 900, S = this.side, U = this.up, L = LAMP, m = 1 / far, mid = 0;
+    shared.sun.value.set(S.x * 2 / w, S.y * 2 / w, S.z * 2 / w, -u * 2 / w, U.x * 2 / h, U.y * 2 / h, U.z * 2 / h, -v * 2 / h, -L.x * m, -L.y * m, -L.z * m, (L.x * 800) * m + mid, 0, 0, 0, 1); shared.sunSpot.value.set(1 / w, 1 / h);
+    x1 += y1 * 0.54; const deep = y1 * 0.91 + 40; this.fallen.position.set((x0 + x1) / 2, 0.4, 30 - deep / 2); this.fallen.scale.set(x1 - x0, 1, deep + 60); this.fallen.updateMatrixWorld();
+    this.renderer.setRenderTarget(this.night); this.renderer.render(this.casters, this.eye);
   }
 
   // ----- Loading fighters -----
@@ -165,7 +193,7 @@ export class Stage {
     return { where, group, front, hot, moving, drifting };
   }
 
-  make(char, alt) { const f = new Fighter3D(char, alt, this.shadow); f.root.traverse(o => { if (o.isMesh && !o.renderOrder) o.renderOrder = 9; }); this.scene.add(f.root); f.scene = this.yard; for (const c of f.cast) this.yard.add(c); (this.fighters ??= []).push(f); return f; }
+  make(char, alt) { const f = new Fighter3D(char, alt, this.shadow); f.root.traverse(o => { if (o.isMesh && !o.renderOrder) o.renderOrder = 9; }); this.scene.add(f.root); f.scene = this.casters; for (const c of f.cast) this.casters.add(c); (this.fighters ??= []).push(f); return f; }
   place(f, x, y, face, turn = 0, size = 1) { f.root.position.set(x, y, 0); f.root.scale.set(face * size, size, size); f.root.rotation.y = -turn * face; f.root.visible = true; f.updateShadows(); }
 
   // ----- Speed -----
@@ -206,13 +234,16 @@ export class Stage {
   render(cam, clock, { dim = 0, fill = 0.62, flash = null, shakeX = 0, shakeY = 0 } = {}) {
     if (this.lost) return;
     const c = this.camera, D = NEAR_SCALE / cam.z;
-    c.position.set(cam.x - shakeX / cam.z, (GROUND - H / 2 + shakeY) / cam.z - cam.y, D);
-    c.updateMatrixWorld();
+    // It can swing round the middle of the picture: cam.turn to the side, cam.tilt up and down
+    const turn = cam.turn || 0, tilt = cam.tilt || 0; c.rotation.set(-tilt, turn, 0, "YXZ");
+    c.position.set(cam.x - shakeX / cam.z + D * Math.sin(turn) * Math.cos(tilt), (GROUND - H / 2 + shakeY) / cam.z - cam.y + D * Math.sin(tilt), D * Math.cos(turn) * Math.cos(tilt));
+    c.updateMatrixWorld(); LAMPS.forEach((l, i) => shared.lamps.value[i].copy(l).transformDirection(c.matrixWorldInverse)); shared.detail.value = this.quality >= 0.7 ? 1 : 0;
     this.tint.value.setScalar((1 - dim) ** 1.6); shared.fill.value = fill / 0.62;
     if (flash) { shared.flashColor.value.set(flash.color).multiplyScalar(flash.power * 0.9); shared.flashAt.value.set(flash.x, 100 - flash.y * 0.4, 130).applyMatrix4(c.matrixWorldInverse); } else shared.flashColor.value.setScalar(0);
     this.time.value = clock / 60;
+    let anyone = false;
     for (const f of this.fighters || []) {
-      const on = f.root.visible, thrown = on && this.quality >= 0.5; for (const c of f.cast) c.visible = thrown && !c.userData.off; if (f.pieces) for (const q of f.pieces) if (q.shadow) q.shadow.visible = thrown; // the soft spots under the feet stay on slow machines
+      const on = f.root.visible, thrown = on && this.quality >= 0.5 && !this.software; anyone ||= thrown; for (const c of f.cast) c.visible = thrown && !c.userData.off; if (f.pieces) for (const q of f.pieces) if (q.shadow) q.shadow.visible = thrown; // the soft spots under the feet stay on slow machines
       if (!on) continue;
       f.finish();
       if (thrown && f.cast.length) { f.root.updateMatrixWorld(true); for (const c of f.cast) c.matrix.copy(f.root.matrixWorld); if (f.pieces) for (const q of f.pieces) if (q.shadow) q.shadow.matrix.copy(f.root.matrixWorld); }
@@ -222,7 +253,7 @@ export class Stage {
     for (const [m, i, size] of drifting) m.position.x = (((i * 1000 + clock * (0.25 + i * 0.12)) % 3000) - 1500) * size + 800;
     for (const b of hot) { const k = b.from ? Math.min(1, Math.max(0, (this.heat - b.from) * 5)) : 1; b.lit.value = k * b.power; for (const p of b.parts) p.visible = k > 0.01; }
     for (const f of moving) f(this.time.value); if (front) front.visible = this.quality >= 0.5;
-    const r = this.renderer;
+    const r = this.renderer; this.castShadows(anyone);
     shared.screen.value.set(this.back.width, this.back.height); r.setRenderTarget(this.back); r.render(this.yard, c);
     shared.screen.value.set(...this.front); r.setRenderTarget(null); r.render(this.scene, c);
   }

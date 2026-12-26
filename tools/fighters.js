@@ -32,8 +32,9 @@ function flesh(clay, o, material) {
   s.add(B.pelvis, egg([-6 * w, -2, 6.2 * w], [6.4 * w, 7.6, 6.6 * w]));
   if (fem) s.add(B.chest, egg([7, T * 0.64, 5.8], [5, 5.4, 5.6]), { melt: 4 });
   else {
-    s.add(B.chest, egg([6.8 * w, T * 0.7, 7 * w], [4 * m, 6.8, 8.2 * w], [0.16, 1, 0.12]), { melt: 2 });
-    if (!belly) for (let i = 0; i < 3; i++) s.add(B.spine, egg([7 * w - i * 0.1, T * (0.13 + i * 0.125), 3 * w], [2.3 * m, 3, 2.8 * w]), { melt: 1.1 });
+    s.add(B.chest, egg([6.9 * w, T * 0.71, 7.3 * w], [4.2 * m, 6.6, 7.6 * w], [0.16, 1, 0.16]), { melt: 1 });
+    if (!belly) for (let i = 0; i < 3; i++) s.add(B.spine, egg([7.2 * w - i * 0.1, T * (0.13 + i * 0.125), 3 * w], [2.5 * m, 2.9, 2.6 * w]), { melt: 0.7 });
+    for (let i = 0; i < 3; i++) s.add(B.chest, cone([6.4 * w - i * 0.5, T * (0.5 - i * 0.075), (9.6 - i * 0.2) * w + belly * 0.4], [2.2 * w, T * (0.56 - i * 0.075), (12 - i * 0.3) * w + belly * 0.5], 1.5, 0.9), { melt: 1.4 }); // the ribs show along the side
     s.add(B.spine, egg([2.4 * w, T * 0.26, 9.3 * w + belly * 0.5], [5, 9, 2.7 * m]), { melt: 2 });
   }
   s.add(B.chest, egg([-3, T * 0.58, 10.4 * w], [5.4 * m, 12, 4.6 * m], [0, 1, 0.25]), { melt: 4 });
@@ -44,13 +45,17 @@ function flesh(clay, o, material) {
   s.add(B.chest, cone([6.4 * w, T * 0.93, 1.6], [2.2 * w, T * 0.96, o.sw - 3.5], 0.35, 0.3), { melt: 3 });
   // Arm
   const am = m * (fem ? 0.8 : 1);
-  s.add(B.armR, egg([0, r.sh[1] - 1.5, o.sw + 0.6], [6.7 * am, 8.2 * am, 6.2 * am], [0, -a[1], -a[2]]), { melt: 2 });
-  s.add(B.armR, cone(r.sh, r.el, 5 * am, 3.9 * am));
-  s.add(B.armR, egg(onArm(r.sh, o.arm * 0.55, 2.3 * am), [3.9 * am, o.arm * 0.3, 3.9 * am], a), { melt: 1.5 });
-  s.add(B.armR, egg(onArm(r.sh, o.arm * 0.48, -2.4 * am), [3.5 * am, o.arm * 0.35, 4 * am], a), { melt: 1.5 });
-  s.add(B.foreR, cone(r.el, r.wr, 4 * am, 2.8 * Math.sqrt(am)));
-  s.add(B.foreR, egg(onArm(r.el, o.fore * 0.28, 0.9, 1), [4.5 * am, o.fore * 0.33, 4.3 * am], a), { melt: 2 });
-  s.add(B.foreR, cone(onArm(r.el, 2, -2.6 * am), onArm(r.el, o.fore * 0.8, -1.5), 1.7 * am, 0.8), { melt: 1.5 });
+  s.add(B.armR, egg([0, r.sh[1] - 1.5, o.sw + 0.6], [6.4 * am, 8.4 * am, 6.2 * am], [0, -a[1], -a[2]]), { melt: 1.4 });
+  if (!fem) s.add(B.armR, egg(onArm(r.sh, 3, 3.3 * am), [3.3 * am, 7.4 * am, 4 * am], a), { melt: 0.9 }).add(B.armR, egg(onArm(r.sh, 3.5, -3.4 * am), [3.2 * am, 7 * am, 4 * am], a), { melt: 0.9 }); // the shoulder has three heads
+  s.add(B.armR, cone(r.sh, r.el, 4.6 * am, 3.7 * am));
+  s.add(B.armR, egg(onArm(r.sh, o.arm * 0.6, 2.7 * am), [3.7 * am, o.arm * 0.27, 3.7 * am], a), { melt: 0.8 });
+  s.add(B.armR, egg(onArm(r.sh, o.arm * 0.52, -2.5 * am, 1.5 * am), [3.4 * am, o.arm * 0.33, 2.9 * am], a), { melt: 0.8 }).add(B.armR, egg(onArm(r.sh, o.arm * 0.46, -2.5 * am, -1.6 * am), [3.3 * am, o.arm * 0.3, 2.8 * am], a), { melt: 0.8 });
+  s.add(B.foreR, cone(r.el, r.wr, 3.7 * am, 2.7 * Math.sqrt(am)));
+  s.add(B.foreR, egg(onArm(r.el, o.fore * 0.2, 2 * am, 1.4), [2.9 * am, o.fore * 0.34, 3 * am], a), { melt: 1 });
+  s.add(B.foreR, egg(onArm(r.el, o.fore * 0.3, -0.8, 1.2), [3.9 * am, o.fore * 0.31, 3.7 * am], a), { melt: 1 });
+  s.add(B.foreR, cone(onArm(r.el, 2, -2.6 * am), onArm(r.el, o.fore * 0.8, -1.5), 1.7 * am, 0.8), { melt: 1 });
+  s.add(B.foreR, cone(onArm(r.el, o.fore * 0.5, 1.6 * am, -0.6), onArm(r.el, o.fore, 1.5, -0.4), 0.9 * am, 0.5), { melt: 0.9 }); // a tendon to the wrist
+  s.add(B.foreR, egg(onArm(r.el, 0, -3 * am), [1.7 * am, 2.4 * am, 1.9 * am], a), { melt: 1.2 }); // the point of the elbow
   // Leg
   const lm = Math.sqrt(m) * (fem ? 0.95 : 1), on = (p, t, x, z = 0) => add([p[0] + x, p[1], p[2] + z], l, t);
   s.add(B.thighR, cone(on(r.hip, 4, 0), r.kn, 8.6 * lm, 5 * lm));
@@ -79,6 +84,12 @@ function measure(o, r) {
 // Sharp creases, as heavy cloth makes when it is pulled: ridges where the noise crosses zero
 const crease = (x, y, z) => { const r = 1 - Math.abs(noise3(x * 0.075 + y * 0.05, y * 0.085 - z * 0.04, z * 0.075)); return r ** 7; };
 
+// A sole in the shape of a foot: narrow at the heel, wide across the ball
+const sole = (n, k, half = 1.3) => (x, y, z) => {
+  const u = Math.max(0, Math.min(1, (x - n[0] + 3.6 * k) / (14 * k))), out = hyp(x - (n[0] - 3.6 * k + 14 * k * u), z - n[2] - 0.7 - 0.7 * u) - (3.7 + 0.75 * u) * k, e = Math.abs(y - n[1] + 8.2 - Math.max(0, u - 0.8) * 2) - half;
+  return Math.min(Math.max(out + 0.5, e + 0.5), 0) + hyp(Math.max(out + 0.5, 0), Math.max(e + 0.5, 0)) - 0.5;
+};
+
 const kit = {
   pants(c, o, r, m, wide = 3, end = 1.86) {
     const { leg } = measure(o, r), l = c.layer(m, 4);
@@ -91,20 +102,19 @@ const kit = {
     l.cut((x, y, z) => (end - leg(x, y, z)) * o.shin, 1);
     return l;
   },
-  boots(c, o, r, m, sole, top = 1.42) {
+  boots(c, o, r, m, under, top = 1.42) {
     const { leg } = measure(o, r), n = r.an, k = Math.sqrt(o.m);
     c.garment(m, (x, y, z) => 1.5 + (leg(x, y, z) < top + 0.09 ? 0.9 : 0), (x, y, z) => (top - leg(x, y, z)) * o.shin);
     const f = c.layer(m, 3);
     f.add(B.footR, cone([n[0] - 2.5, n[1] - 2, n[2]], [n[0] + 8, n[1] - 4.4, n[2] + 1], 4.6 * k, 3.6 * k));
     f.add(B.footR, egg([n[0] + 9, n[1] - 5, n[2] + 1], [5, 3.2, 4]));
     f.cut((x, y) => y - n[1] + 7.6);
-    const s = c.layer(sole, 0);
-    s.add(B.footR, block([n[0] + 3.6, n[1] - 8, n[2] + 0.6], [11.4 * k, 1.5, 4.8 * k], 1.3));
+    c.layer(under, 0).add(B.footR, sole(n, k, 1.4));
   },
   sandals(c, o, r, m, wrap) {
     const { leg } = measure(o, r), n = r.an;
     c.garment(wrap, (x, y, z) => 0.8 + 0.45 * Math.abs(Math.sin(leg(x, y, z) * 17 + x * 0.12)), (x, y, z) => (1.5 - leg(x, y, z)) * o.shin);
-    c.layer(m).add(B.footR, block([n[0] + 3.6, n[1] - 8, n[2] + 0.6], [11, 1.4, 4.6], 1.2)).add(B.footR, cone([n[0] + 4, n[1] - 1, n[2] - 3.4], [n[0] + 7, n[1] - 5, n[2] + 4.6], 1));
+    c.layer(m).add(B.footR, sole(n, 0.96, 1.2)).add(B.footR, cone([n[0] + 4, n[1] - 1, n[2] - 3.4], [n[0] + 7, n[1] - 5, n[2] + 4.6], 1));
   },
   wraps(c, o, r, m, from = 1.2, to = 2.1) {
     const { arm } = measure(o, r);
