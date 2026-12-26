@@ -165,7 +165,7 @@ export class Stage {
     return { where, group, front, hot, moving, drifting };
   }
 
-  make(char, alt) { const f = new Fighter3D(char, alt, this.shadow); f.root.traverse(o => { if (o.isMesh && !o.renderOrder) o.renderOrder = 9; }); this.scene.add(f.root); for (const c of f.cast) this.yard.add(c); (this.fighters ??= []).push(f); return f; }
+  make(char, alt) { const f = new Fighter3D(char, alt, this.shadow); f.root.traverse(o => { if (o.isMesh && !o.renderOrder) o.renderOrder = 9; }); this.scene.add(f.root); f.scene = this.yard; for (const c of f.cast) this.yard.add(c); (this.fighters ??= []).push(f); return f; }
   place(f, x, y, face, turn = 0, size = 1) { f.root.position.set(x, y, 0); f.root.scale.set(face * size, size, size); f.root.rotation.y = -turn * face; f.root.visible = true; f.updateShadows(); }
 
   // ----- Speed -----
@@ -212,10 +212,10 @@ export class Stage {
     if (flash) { shared.flashColor.value.set(flash.color).multiplyScalar(flash.power * 0.9); shared.flashAt.value.set(flash.x, 100 - flash.y * 0.4, 130).applyMatrix4(c.matrixWorldInverse); } else shared.flashColor.value.setScalar(0);
     this.time.value = clock / 60;
     for (const f of this.fighters || []) {
-      const on = f.root.visible, thrown = on && this.quality >= 0.5; for (const c of f.cast) c.visible = thrown; // the soft spots under the feet stay on slow machines
+      const on = f.root.visible, thrown = on && this.quality >= 0.5; for (const c of f.cast) c.visible = thrown && !c.userData.off; if (f.pieces) for (const q of f.pieces) if (q.shadow) q.shadow.visible = thrown; // the soft spots under the feet stay on slow machines
       if (!on) continue;
       f.finish();
-      if (thrown && f.cast.length) { f.root.updateMatrixWorld(true); for (const c of f.cast) c.matrix.copy(f.root.matrixWorld); }
+      if (thrown && f.cast.length) { f.root.updateMatrixWorld(true); for (const c of f.cast) c.matrix.copy(f.root.matrixWorld); if (f.pieces) for (const q of f.pieces) if (q.shadow) q.shadow.matrix.copy(f.root.matrixWorld); }
     }
     this.embers.value = 0.35 + 0.65 * this.heat; this.tall.value = this.back.height * H / (this.high || H); this.tallFront.value = this.front[1] * H / (this.high || H);
     const { hot, moving, drifting, front } = this.arena || { hot: [], moving: [], drifting: [] };

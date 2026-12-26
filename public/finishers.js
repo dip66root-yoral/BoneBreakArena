@@ -221,3 +221,38 @@ function beatenAt(char, victim, t, guard, d) {
   const e = FINISHERS[char]; e.fallen ??= { hide: e.foeHide, tint: e.foeTint, jitter: e.foeJitter };
   return scriptAt(e.fallen, (finisherKeys[`${char}:${victim}`] ??= readScript(e.foe, guard, d)), t);
 }
+
+/*
+ * How each finishing move cuts the loser apart. at: the frame of the cut, power: how hard the pieces fly.
+ * lines: the pieces: bones (see BONES in fighters.js; 17 and 18 are weapons), and for a cut through the body the plane [x, y, z, height in torsos]
+ * with side 1 above it and -1 below. out, up, near and turn: how it flies, away from the winner, upwards, to the camera, and turning. wait: how long it hangs on.
+ */
+const CUTS = (() => {
+  const HEAD = [3, 4], NEAR = [5, 6, 7], FAR = [8, 9, 10], LEG = [11, 12, 13], LEG2 = [14, 15, 16], TRUNK = [0, 1, 2];
+  const arms = (more = {}, more2 = more) => [{ bones: NEAR, thick: 7, ...more }, { bones: FAR, thick: 7, ...more2 }];
+  const weapons = (out = 5, up = 9) => [{ bones: [17], out, up, near: 1, turn: 0.34 }, { bones: [18], out: -out * 0.6, up: up * 0.8, near: -1, turn: -0.3 }];
+  // One cut through the body: the top half and the bottom half
+  const halves = (plane, top, low, list = [...TRUNK, ...HEAD, ...NEAR, ...FAR]) => [{ bones: list, plane, side: 1, thick: 14, ...top }, { bones: [...TRUNK, ...LEG, ...LEG2], plane, side: -1, thick: 12, ...low }];
+  // Everything comes off
+  const burst = (k = 1) => [{ bones: HEAD, thick: 11, out: 2.5 * k, up: 15 * k, near: 1, turn: 0.3 },
+    ...halves([0.2, 1, 0, 0.42], { out: 4.5 * k, up: 10 * k, near: 0.6, turn: 0.16 }, { out: 1 * k, up: 5 * k, turn: -0.1 }, TRUNK).map(q => (q.side < 0 ? { ...q, bones: TRUNK } : q)),
+    ...arms({ out: 8 * k, up: 11 * k, near: 2, turn: 0.36 }, { out: -6 * k, up: 12 * k, near: -2, turn: -0.32 }),
+    { bones: LEG, thick: 9, out: 6 * k, up: 7 * k, near: 1.6, turn: 0.24 }, { bones: LEG2, thick: 9, out: -5 * k, up: 8 * k, near: -1.6, turn: -0.26 }, ...weapons(9 * k, 13 * k)];
+  const DIAGONAL = [0.75, 1, 0, 0.5], WAIST = [0, 1, 0, 0.25];
+  return [
+    { at: 204, lines: () => [{ bones: HEAD, thick: 11, out: 2, up: 9, near: 1, turn: 0.16, wait: 6 }, ...halves(DIAGONAL, { out: 3.4, up: 4, turn: 0.05 }, { out: -0.6, up: 1, turn: -0.02 }, TRUNK), ...arms({ out: 5, up: 6, near: 2, turn: 0.2, wait: 3 }, { out: -4, up: 7, near: -2, turn: -0.22, wait: 9 }), ...weapons()] },
+    { at: 194, lines: () => burst(1.1) },
+    { at: 194, lines: () => burst(1) },
+    { at: 172, lines: () => [{ bones: HEAD, thick: 11, out: 4, up: 12, near: 1, turn: 0.3 }, ...halves(DIAGONAL, { out: 5, up: 7, turn: 0.1 }, { out: -2, up: 3, turn: -0.05 }, TRUNK), ...arms({ out: 7, up: 8, near: 2, turn: 0.3 }, { out: -5, up: 9, near: -2, turn: -0.3 }), ...weapons()] },
+    { at: 178, lines: () => burst(0.95) },
+    { at: 176, lines: () => burst(1.25) },
+    { at: 186, lines: () => burst(1.05) },
+    { at: 176, lines: () => [...halves(WAIST, { out: 8, up: 11, turn: 0.17 }, { out: 2, up: 3, turn: 0.04 }), ...weapons(10, 10)] },
+    { at: 207, lines: () => burst(0.7) },
+    { at: 164, lines: () => burst(1.1) },
+    { at: 160, lines: () => [{ bones: HEAD, thick: 11, out: 3, up: 14, near: 1, turn: 0.26 }, ...halves(DIAGONAL, { out: 7, up: 9, turn: 0.13 }, { out: -4, up: 5, turn: -0.09 }, [...TRUNK, ...NEAR, ...FAR]), ...weapons(9, 13)] },
+    { at: 160, lines: () => [{ bones: HEAD, thick: 11, out: 9, up: 11, near: 1, turn: 0.34 }, ...halves(WAIST, { out: 6, up: 7, turn: 0.12 }, { out: 1, up: 3, turn: -0.04 }, [...TRUNK, ...NEAR, ...FAR]), ...weapons()] },
+    { at: 192, lines: () => burst(1.15) },
+    { at: 196, lines: () => burst(1.1) },
+  ];
+})();

@@ -86,7 +86,18 @@ function noiseBlock(size = 32) {
  * there are no shadow maps: how much light reaches each fold was measured when the model was made.
  * Surface kinds: 0 skin, 1 cloth, 2 leather, 3 metal, 4 lava, 5 ice, 6 motley, 7 fur, 8 straw, 9 bone, 10 glow, 11 eye.
  */
-const VERTEX = `
+// A finishing move can cut a fighter apart. Every piece is the same body, showing only what belongs to that piece: what hangs on
+// its own bones, and on its side of a straight cut (measured in the unposed model). `part` then moves it, as one solid thing.
+const PIECE_VERTEX = `
+#ifdef PIECE
+  uniform mat4 part; uniform float own[19], bias[19], side; uniform vec4 plane; varying float vOwn, vSide;
+  void mine(){ ivec4 b=ivec4(skinIndex+.5); vOwn=skinWeight.x*own[b.x]+skinWeight.y*own[b.y]+skinWeight.z*own[b.z]+skinWeight.w*own[b.w];
+    vSide=side==0.?1.:side*(dot(position,plane.xyz)-plane.w+300.*(skinWeight.x*bias[b.x]+skinWeight.y*bias[b.y]+skinWeight.z*bias[b.z]+skinWeight.w*bias[b.w])); }
+#endif`, PIECE_FRAGMENT = `
+#ifdef PIECE
+  varying float vOwn, vSide; uniform vec3 inside, insideGlow;
+#endif`;
+const VERTEX = PIECE_VERTEX + `
 attribute vec4 tone, surf; varying float vBend, vWrinkle, vGround; varying vec4 vTone; varying vec3 vSurf, vRest, vNorm, vEye; flat varying float vKind; varying vec3 vFace;
 #ifdef CLOTH
   varying mat3 vTurn;
@@ -104,17 +115,31 @@ void main(){
     #include <skinbase_vertex>
     mat4 bones=bindMatrixInverse*(skinWeight.x*boneMatX+skinWeight.y*boneMatY+skinWeight.z*boneMatZ+skinWeight.w*boneMatW)*bindMatrix;
     p=bones*p; vTurn=mat3(modelViewMatrix)*mat3(bones);
+    #ifdef PIECE
+      p=part*p; vTurn=mat3(modelViewMatrix)*mat3(part)*mat3(bones); mine();
+    #endif
     vWrinkle=min(1.,skinWeight.y*2.4)*min(1.,length(mat3(boneMatX)[1]-mat3(boneMatY)[1])*.9); // cloth creases where a joint really bends
   #endif
   vec4 e=modelViewMatrix*vec4(p.xyz,1.); vEye=e.xyz; vGround=(modelMatrix*vec4(p.xyz,1.)).y; gl_Position=projectionMatrix*e;
 }`;
 const FRAGMENT = `
-precision highp sampler3D;
+precision highp sampler3D;` + PIECE_FRAGMENT + `
 varying float vBend, vWrinkle, vGround; varying vec4 vTone; varying vec3 vSurf, vRest, vNorm, vEye, vFace; flat varying float vKind; varying mat3 vTurn;
 uniform sampler3D noise; uniform sampler2D faceMap; uniform vec3 second, alt, tint, flashAt, flashColor; uniform float tintAmount, flash, clock, fill, worn; uniform vec2 mood; uniform vec3 lamp[4];
 ${VIGNETTE}
 const vec3 KEY=vec3(-.367,.690,.623), COLD=vec3(.935,.32,.16), RIM=vec3(.347,.441,-.828);
 void main(){
+  #ifdef PIECE
+    if(vOwn<.5||vSide<0.) discard;
+    if(!gl_FrontFacing){ // looking into the cut: flat and even, so the empty shell looks like a solid one
+      float m=texture(noise,vRest*.05).r*.6+texture(noise,vRest*.19).g*.4;
+      vec3 cut=inside*(.25+1.5*smoothstep(.3,.7,m))*(.5+.35*lamp[0])*(.65+.35*smoothstep(-20.,60.,vGround))+insideGlow*(.5+1.2*m);
+      gl_FragColor=vec4(cut,1.);
+      #include <tonemapping_fragment>
+      gl_FragColor.rgb=corners(gl_FragColor.rgb);
+      #include <colorspace_fragment>
+      return; }
+  #endif
   int kind=int(vKind+.5);
   vec4 big=texture(noise,vRest*.021), small=texture(noise,vRest*.083);
   #ifdef LITE
@@ -232,11 +257,24 @@ const inkLine = () => new THREE.ShaderMaterial({
   side: THREE.BackSide, transparent: true, blending: THREE.NoBlending,
   vertexShader: `
     #include <skinning_pars_vertex>
+    ${PIECE_VERTEX}
     void main(){
       #include <skinbase_vertex>
       mat4 bones=bindMatrixInverse*(skinWeight.x*boneMatX+skinWeight.y*boneMatY+skinWeight.z*boneMatZ+skinWeight.w*boneMatW)*bindMatrix;
-      vec4 p=bones*vec4(position,1.); p.xyz+=normalize(mat3(bones)*normal)*.85; gl_Position=projectionMatrix*modelViewMatrix*vec4(p.xyz,1.); }`,
-  fragmentShader: "void main(){ gl_FragColor=vec4(.004,.012,.007,1.); }",
+      vec4 p=bones*vec4(position,1.); p.xyz+=normalize(mat3(bones)*normal)*.85;
+      #ifdef PIECE
+        p=part*p; mine();
+      #endif
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(p.xyz,1.); }`,
+  fragmentShader: `
+    #ifdef PIECE
+      varying float vOwn, vSide;
+    #endif
+    void main(){
+      #ifdef PIECE
+        if(vOwn<.5||vSide<0.) discard;
+      #endif
+      gl_FragColor=vec4(.004,.012,.007,1.); }`,
 });
 
 // The shadow a fighter throws on the floor: the same body, pressed flat along the light. The stencil lets every
@@ -248,13 +286,25 @@ const shade = cloth => new THREE.ShaderMaterial({
     #ifndef CLOTH
       #include <skinning_pars_vertex>
     #endif
+    ${PIECE_VERTEX}
     void main(){ vec4 p=vec4(position,1.);
       #ifndef CLOTH
         #include <skinbase_vertex>
         p=bindMatrixInverse*(skinWeight.x*boneMatX+skinWeight.y*boneMatY+skinWeight.z*boneMatZ+skinWeight.w*boneMatW)*bindMatrix*p;
+        #ifdef PIECE
+          p=part*p; mine();
+        #endif
       #endif
       vec4 w=modelMatrix*vec4(p.xyz,1.); w.xz+=max(w.y,0.)*vec2(.5,-.78); w.y=.4; gl_Position=projectionMatrix*viewMatrix*w; }`,
-  fragmentShader: "void main(){ gl_FragColor=vec4(.012,.002,.003,.52); }",
+  fragmentShader: `
+    #ifdef PIECE
+      varying float vOwn, vSide;
+    #endif
+    void main(){
+      #ifdef PIECE
+        if(vOwn<.5||vSide<0.) discard;
+      #endif
+      gl_FragColor=vec4(.012,.002,.003,.52); }`,
 });
 
 // ===== Posing ====================================================================
@@ -332,8 +382,8 @@ export class Fighter3D {
     this.bones = BONES.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; this.root.add(b); return b; });
     const mesh = new THREE.SkinnedMesh(body, this.materials[0]);
     mesh.bind(new THREE.Skeleton(this.bones, rest.map(m => m.clone().invert())), new THREE.Matrix4());
-    mesh.frustumCulled = false; this.root.add(mesh);
-    if (d.toon) { const line = new THREE.SkinnedMesh(body, inkLine()); line.bind(mesh.skeleton, new THREE.Matrix4()); line.frustumCulled = false; this.root.add(line); }
+    mesh.frustumCulled = false; this.root.add(mesh); this.mesh = mesh; this.whole = [mesh]; this.pieces = null; this.alt = alt;
+    if (d.toon) { const line = new THREE.SkinnedMesh(body, inkLine()); line.bind(mesh.skeleton, new THREE.Matrix4()); line.frustumCulled = false; this.root.add(line); this.whole.push(line); }
     this.pose3 = { p: BONES.map(() => V()), m: BONES.map(() => new THREE.Matrix4()), q: new THREE.Quaternion(), q2: new THREE.Quaternion() };
     if (d.cloth.length) this.root.add((this.cloth = new Cloth(d.cloth, this.materials[1])).mesh);
     this.cast = []; // shadows, drawn with the courtyard
@@ -354,6 +404,7 @@ export class Fighter3D {
     this.contact.forEach((k, i) => {
       const at = p[[13, 16, 0][i]], high = i < 2 ? air + at.y - 9.5 : air;
       k.position.set(at.x + (i < 2 ? 4 : 0), 0.7 + i * 0.1 - air, at.z); k.visible = air >= 0;
+      if (this.pieces) return void (k.visible = false);
       k.material.opacity = k.userData.strong * Math.max(0, 1 - Math.max(0, high) / (i < 2 ? 34 : 260)); const s = 1 + Math.max(0, high) / 160; k.scale.set(s, 1, s);
     });
   }
@@ -408,9 +459,81 @@ export class Fighter3D {
     const m = this.bones[B.head].matrix, r = this.root; r.updateMatrix();
     return [1, -1].map(s => { const p = V(8.6, 0.8, 3.3 * s).applyMatrix4(m).applyMatrix4(r.matrix), n = V(0.75, 0, 0.66 * s).transformDirection(m).transformDirection(r.matrix); return [p.x, -p.y, n.z]; });
   }
+
+  // ----- Cut apart by a finishing move -----
+  /*
+   * list: the pieces, each { bones, side, plane, vx, vy, vz, spin }. side 1 is above the plane, -1 below it, nothing for no cut.
+   * The body stays in the pose it had, and every piece flies on its own from there, in the arena's own measures.
+   */
+  cutUp(list, inside, insideGlow) {
+    if (this.pieces) return;
+    const { d } = this, { body, flat } = models[this.char], { p } = this.pose3, index = body.index.array, si = body.attributes.skinIndex.array, sw = body.attributes.skinWeight.array, at = body.attributes.position.array;
+    this.root.updateMatrixWorld(true); this.home = this.root.matrixWorld.clone(); this.homeBack = this.home.clone().invert();
+    const bias = BONES.map((_, i) => (i > 2 && i < 11 || i > 16 ? 1 : i > 10 ? -1 : 0));
+    this.pieces = list.map(q => {
+      const own = BONES.map((_, i) => (q.bones.includes(i) ? 1 : 0)), plane = new THREE.Vector4(...(q.plane || [0, 1, 0, 0])); plane.w *= d.torso;
+      const u = { part: { value: new THREE.Matrix4() }, own: { value: own }, bias: { value: bias }, side: { value: q.side || 0 }, plane: { value: plane }, inside: { value: new THREE.Color(inside) }, insideGlow: { value: new THREE.Color(insideGlow) } };
+      // Only the triangles this piece can show
+      const mine = new Uint8Array(at.length / 3); let low = 1e9, high = -1e9;
+      for (let v = 0; v < mine.length; v++) {
+        let o = 0, b = 0; for (let k = v * 4; k < v * 4 + 4; k++) { o += sw[k] * own[si[k]]; b += sw[k] * bias[si[k]]; }
+        const s = q.side ? q.side * (at[v * 3] * plane.x + at[v * 3 + 1] * plane.y + at[v * 3 + 2] * plane.z - plane.w + 300 * b / 255) : 1; mine[v] = o > 40 && s > -12 ? 1 : 0;
+      }
+      const keep = []; for (let i = 0; i < index.length; i += 3) if (mine[index[i]] && mine[index[i + 1]] && mine[index[i + 2]]) keep.push(index[i], index[i + 1], index[i + 2]);
+      const g = new THREE.BufferGeometry(); for (const k in body.attributes) g.setAttribute(k, body.attributes[k]); g.setIndex(new THREE.BufferAttribute(new index.constructor(keep), 1));
+      const show = (geometry, from, order, more) => this.pieceMesh(geometry, from, order, u, more);
+      const meshes = this.whole.map((w, i) => show(g, w.material, 9, i ? {} : { side: THREE.DoubleSide })); for (const m of meshes) this.root.add(m);
+      const shadow = this.cast.length ? show(flat, this.cast[0].material, 2.5) : null; if (shadow) { shadow.matrixAutoUpdate = false; this.scene.add(shadow); }
+      // Its middle and which way it is long, from the bones it hangs on
+      const list = q.bones.filter(i => i < 17), a = V(), b = V(), c = V(); 
+      if (list.length) { for (const i of list) c.add(p[i]); c.divideScalar(list.length); if (q.side) c.copy(p[q.side > 0 ? 2 : 11]).lerp(p[q.side > 0 ? 3 : 15], 0.4); a.copy(p[q.side < 0 ? 0 : list[0]]); b.copy(p[list[list.length - 1]]); if (q.side > 0) b.copy(p[4]); if (q.side < 0) b.copy(p[13]).lerp(p[16], 0.5); }
+      else { const m = this.bones[q.bones[0]].matrix; a.setFromMatrixPosition(m); b.set(0, d.weapon ? d.weapon.long : 60, 0).applyMatrix4(m); c.copy(a).lerp(b, 0.5); }
+      for (const v of [a, b, c]) v.applyMatrix4(this.home);
+      return { ...q, u, g, meshes, shadow, c, x: 0, y: 0, z: 0, a: 0, axis: Math.atan2(b.y - a.y, b.x - a.x), thick: list.length ? (q.thick || 9) : 3, down: false };
+    });
+    for (const w of this.whole) w.visible = false;
+    for (const c of this.cast) c.userData.off = true;
+    if (this.cloth) this.cloth.build(this.clock), this.cloth.part(this.pieces);
+    this.movePieces(0);
+  }
+  pieceMesh(geometry, from, order, uniforms, more) {
+    const m = from.clone(); m.defines = { ...from.defines, PIECE: "" }; m.uniforms = { ...from.uniforms, ...uniforms }; Object.assign(m, more);
+    const s = new THREE.SkinnedMesh(geometry, m); s.bind(this.mesh.skeleton, new THREE.Matrix4()); s.frustumCulled = false; s.renderOrder = order; return s;
+  }
+  // Has the graphics card get ready for the pieces before the fight, with ones that show nothing. Otherwise the picture would stop for a moment at the cut.
+  warm() {
+    if (this.warmed) return; this.warmed = 4;
+    const { body, flat } = models[this.char], none = BONES.map(() => 0), u = { part: { value: new THREE.Matrix4() }, own: { value: none }, bias: { value: none }, side: { value: 0 }, plane: { value: new THREE.Vector4() }, inside: { value: new THREE.Color() }, insideGlow: { value: new THREE.Color() } };
+    const few = from => { const g = new THREE.BufferGeometry(); for (const k in from.attributes) g.setAttribute(k, from.attributes[k]); g.setIndex([0, 1, 2]); return g; };
+    this.spare = this.whole.map((w, i) => this.pieceMesh(few(body), w.material, 9, u, i ? {} : { side: THREE.DoubleSide })); for (const m of this.spare) this.root.add(m);
+    if (this.cast.length) { const s = this.pieceMesh(few(flat), this.cast[0].material, 2.5, u); s.matrixAutoUpdate = false; this.scene.add(s); this.spare.push(s); }
+  }
+  // dt: 1 is one picture of the scene. land: called with x and how hard, when a piece hits the floor
+  movePieces(dt, land) {
+    for (const q of this.pieces) {
+      if (dt && !(q.wait > 0 && (q.wait -= dt) > 0)) {
+        if (Math.abs(q.x + q.vx * dt) > 330) q.vx *= -0.3; // stays in the picture
+        q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vy -= 0.62 * dt; q.a += q.spin * dt;
+        if (q.c.y + q.y < q.thick + Math.abs(Math.sin(q.axis + q.a)) * (q.long || 0) && q.vy < 0) {
+          q.y = q.thick + Math.abs(Math.sin(q.axis + q.a)) * (q.long || 0) - q.c.y; if (land && q.vy < -2.5) land(q.c.x + q.x, -q.vy);
+          q.vy = q.vy < -3 ? -q.vy * 0.32 : 0; q.vx *= 0.6; q.vz *= 0.5; q.spin *= 0.45; q.down = true;
+        }
+        if (q.down) { const lie = Math.round((q.axis + q.a) / Math.PI) * Math.PI - q.axis; q.a += (lie - q.a) * Math.min(1, 0.16 * dt); q.vx *= 0.94 ** dt; }
+      }
+      M.makeTranslation(-q.c.x, -q.c.y, -q.c.z); PART.makeRotationZ(q.a).multiply(M); M.makeTranslation(q.c.x + q.x, q.c.y + q.y, q.c.z + q.z); PART.premultiply(M);
+      q.u.part.value.copy(this.homeBack).multiply(PART).multiply(this.home);
+    }
+  }
+  heal() {
+    if (!this.pieces) return;
+    for (const q of this.pieces) { for (const m of q.meshes) { this.root.remove(m); m.material.dispose(); } if (q.shadow) { this.scene.remove(q.shadow); q.shadow.material.dispose(); } q.g.setIndex(null); q.g.attributes = {}; }
+    this.pieces = null; for (const w of this.whole) w.visible = true; for (const c of this.cast) c.userData.off = false; if (this.cloth) this.cloth.part(null);
+  }
+
   // Called once per picture, just before drawing
   finish() {
-    if (this.cloth) this.cloth.build(this.clock);
+    if (this.warmed > 1 && --this.warmed === 1) for (const m of this.spare) m.visible = false; // kept, so the card remembers them
+    if (this.cloth && !this.pieces) this.cloth.build(this.clock); else if (this.cloth) this.cloth.follow();
     for (const m of this.materials) m.uniforms.clock.value = this.clock / 60;
   }
 
@@ -421,7 +544,7 @@ export class Fighter3D {
     for (const m of this.materials) { m.uniforms.flash.value = flash; m.uniforms.tintAmount.value = amount; if (tint) m.uniforms.tint.value.set(tint); }
   }
 }
-const TURN = new THREE.Euler();
+const TURN = new THREE.Euler(), PART = new THREE.Matrix4();
 
 // Hanging cloth, scarves and braids: chains of points that swing, with a cross-section swept along them.
 // All the pieces of one fighter share a single mesh.
@@ -445,6 +568,16 @@ class Cloth {
     this.mesh = new THREE.Mesh(g, material); this.mesh.frustumCulled = false;
   }
   swing(P, clock, move, o) { for (const s of this.strips) s.swing(P, clock, move, o); }
+  // Cut apart: every strip goes along with the piece it hangs on
+  part(pieces) {
+    this.flat = pieces && this.geometry.attributes.position.array.slice();
+    if (pieces) for (const s of this.strips) s.piece = pieces.find(q => q.bones.includes(s.bone) && (!q.side || (s.bone > 0 ? 1 : -1) === q.side)) || pieces[0];
+  }
+  follow() {
+    const { position: p, normal: n } = this.geometry.attributes;
+    for (const s of this.strips) for (let i = s.base; i < s.base + s.c.n * ROUND; i++) X.fromArray(this.flat, i * 3).applyMatrix4(s.piece.u.part.value).toArray(p.array, i * 3);
+    p.needsUpdate = true;
+  }
   build(clock) {
     const { position: p, normal: n } = this.geometry.attributes;
     for (const s of this.strips) s.build(p.array, n.array, clock);

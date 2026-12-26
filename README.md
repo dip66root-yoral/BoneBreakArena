@@ -92,7 +92,7 @@ A stick appears under your left thumb: slide to move, up to jump, down to crouch
 | `public/fire.js`, `public/fire/` | Every flame in the fights and menus, and the pictures it is made of (burned ahead of time by `tools/fire.mjs`) |
 | `public/touch.js` | The stick and buttons on phones and tablets |
 | `public/entrances.js` | The six-second entrance of each fighter |
-| `public/finishers.js` | The finishing move of each fighter |
+| `public/finishers.js` | The finishing move of each fighter | At its end, `CUTS` says how each move cuts the loser into pieces (drawn by `cutUp` in fighters.js).
 | `public/places.js` | The three arenas: their layers, fires, snow, rain and lightning |
 | `public/fighters.js` | Loads the fighter models, colors them and moves them |
 | `public/stage.js` | The 3D world, the camera and the automatic graphics quality |

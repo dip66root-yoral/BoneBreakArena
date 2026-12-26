@@ -513,7 +513,8 @@ function bodyFor(char, side, alt) {
 function hideBodies() { for (const k in bodies) bodies[k].root.visible = false; }
 
 function makeView(char, side, alt) {
-  return { char, side, look: LOOKS[char], body: bodyFor(char, side, alt), pose: IDLE[char].slice(), clock: 0, lastX: null, streak: [],
+  const body = bodyFor(char, side, alt); body.heal(); body.warm();
+  return { char, side, look: LOOKS[char], body, pose: IDLE[char].slice(), clock: 0, lastX: null, streak: [],
            px: 0, py: 0, ox: 0, oy: 0, flash: 0, nometer: 0, cold: 0, burning: 0, burnt: -1, ice: 0, joints: null, stand: null, scene: null, away: false,
            from: IDLE[char].slice(), act: IDLE[char].slice(), seq: -1, spin: 0, hold: 1, hop: 0, shift: 0, foot: null, trail: [], hurt: {}, took: "head", airtime: 0,
            speed: new Array(14).fill(0), fall: "back", pain: 0, effort: 0, blink: 0, since: 0, was: "", seen: 0, absorb: 0, tired: 0, pivot: 0, faced: 0,
@@ -524,6 +525,7 @@ const SPRING = [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0]; // which angles do so
 
 function updateView(v, f, frozen, scene = null) {
   v.clock++;
+  if (v.body.pieces) { v.hidden = false; return; } // cut apart: nothing left to pose
   if (v.flash > 0) v.flash--;
   if (v.nometer > 0) v.nometer--;
   if (v.cold > 0) v.cold--;
@@ -597,6 +599,7 @@ function updateView(v, f, frozen, scene = null) {
 }
 
 function placeFighter(f, v, alpha) {
+  if (v.body.pieces) { v.body.root.visible = true; v.body.updateShadows(); v.body.effect(0, null, 0); return; }
   const x = lerp(v.px, f.x, alpha) + v.ox, y = lerp(v.py, f.y, alpha) + v.oy;
   v.sx = x; v.sy = y;
   const jitter = v.scene ? (calm ? 0 : v.scene.shake * Math.sin(v.clock * 2.6)) : v.ice > 0.9 && f.stun < 26 && !calm ? Math.sin(v.clock * 2.4) * 2 : 0; // about to break free
@@ -911,7 +914,8 @@ function updateCamera(s) {
     cam.x = inYard(f.x + f.face * x, W / 2 / z); cam.y = y; cam.z = z; dim = t < e.blow ? 0.74 : dim + (0.22 - dim) * 0.25; return;
   }
   if (s.phase === "finisher") {
-    const f = s.f[s.winner]; let [x, y, z] = scriptCamera(FINISHERS[f.char].camera, finishTime(s)); punch = calm ? 0 : bracing(s) || punch * 0.8; z *= 1 + 0.22 * punch; cam.x = inYard(f.x + f.face * x, W / 2 / z); cam.y = y; cam.z = z; dim += ((finishTime(s) > FINISHERS[f.char].blow ? 0.2 : 0.5) - dim) * 0.2; bars += (1 - bars) * 0.3; return;
+    const f = s.f[s.winner]; let [x, y, z] = scriptCamera(FINISHERS[f.char].camera, finishTime(s)); const apart = views[1 - s.winner].body.pieces; if (apart) { const k = smooth(unit((finishTime(s) - CUTS[f.char].at - 3) / 14)), mid = apart.reduce((sum, q) => sum + q.c.x + q.x, 0) / apart.length; x = lerp(x, (mid - f.x) * f.face * 0.75 + x * 0.25, k); z *= 1 + 0.26 * k; y = lerp(y, y * 0.6, k); } // closer to the pieces
+    punch = calm ? 0 : bracing(s) || punch * 0.8; z *= 1 + 0.22 * punch; cam.x = inYard(f.x + f.face * x, W / 2 / z); cam.y = y; cam.z = z; dim += ((finishTime(s) > FINISHERS[f.char].blow ? 0.2 : 0.5) - dim) * 0.2; bars += (1 - bars) * 0.3; return;
   }
   const [a, b] = s.f, who = casting(s), wait = s.phase === "finish", koing = s.phase === "ko" && s.pt < Sim.KO_SLOW_TICKS && s.winner >= 0, winner = s.phase === "ko" && (s.pt > Sim.KO_SLOW_TICKS + 15 || s.finished) && s.winner >= 0;
   let x = (a.x + b.x) / 2, z = clamp(1230 / (Math.abs(a.x - b.x) + 385), 1.03, 1.8), y = Math.min(0, Math.min(a.y, b.y) * 0.3 + 30), speed = 0.09;
@@ -1492,7 +1496,7 @@ function shockwave(x, char, color, safe, n, big) {
 
 function playFinisher(s) {
   if (s.phase !== "finisher" && !s.finished) {
-    if (game.finisher) { world3d.stark(false); game.finisher = null; clearEffects(); for (const [i, v] of views.entries()) { v.stand = v.scene = null; v.spin = 0; v.lastX = null; unwind(v, s.f[i].char); } } // the server knew better: it was not pressed in time
+    if (game.finisher) { world3d.stark(false); game.finisher = null; clearEffects(); for (const [i, v] of views.entries()) { v.stand = v.scene = null; v.spin = 0; v.lastX = null; v.body.heal(); unwind(v, s.f[i].char); } } // the server knew better: it was not pressed in time
     return;
   }
   const w = s.winner, f = s.f[w], o = s.f[1 - w], v = views[w], u = views[1 - w], e = FINISHERS[f.char], t = finishTime(s), done = s.finished;
@@ -1503,10 +1507,12 @@ function playFinisher(s) {
   };
   const a = finisherAt(f.char, t, IDLE[f.char], v.body.d), b = beatenAt(f.char, o.char, t, IDLE[o.char], u.body.d);
   act(v, f, a, f.x + f.face * a.x, a.walk ? "walk" : "scene"); act(u, o, b, o.x + f.face * b.x, t >= e.blow ? "ko" : "scene");
+  if (u.body.pieces) fly(u, done ? 1 : t - (game.finisher.last ?? t), v.look.glow); game.finisher.last = t; // once cut, the pieces go on after the scene too
   if (done) { if (!game.finisher.over) { game.finisher.over = true; unwind(v, f.char); v.spin = 0; } v.scene = null; v.stand.st = f.st; v.stand.y = 0; return; } // the winner is free again, the loser stays down
   const fx = stageHand(v, f), on = stageHand(u, o, u.stand, v.look.glow); on.home = stageHand(u, o, { x: o.x, y: 0 }, v.look.glow); // everything in the color of the one who does it
   on.hurt = () => { u.pain = 1; u.flash = 5; game.finisher.hits = (game.finisher.hits || 0) + 1; game.finisher.pop = 1; };
   e.events.forEach(([at, run], i) => { if (at <= t && at > t - 12 && !game.finisher.done.has(i)) { game.finisher.done.add(i); run(fx, on); } });
+  const cut = CUTS[f.char]; if (t >= cut.at && !u.body.pieces && u.joints) cutApart(u, cut, f.face, v.look.glow);
   const run = game.finisher, waves = (from, n, x, big) => { for (let i = 1; i <= n; i++) if (t > from + i * 3 && !run.done.has(`${from}:${i}`)) { run.done.add(`${from}:${i}`); on.hurt(); shockwave(x, f.char, v.look.glow, v.stand.x, i, big); } };
   if (t >= e.blow && !run.blow) { run.blow = true; run.from = u.stand.x; audio.ko(0); koFlash = 4; audio.play("boom", { volume: 1.5, to: audio.fight }); audio.play("thunder", { volume: 1.1, delay: 0.12, to: audio.fight }); }
   if (run.blow) waves(e.blow, 5, run.from, 1);
@@ -1514,6 +1520,26 @@ function playFinisher(s) {
   if (t > 16 && t < e.blow && clock % (t > e.blow * 0.6 ? 2 : 4) === 0) fx.embers(1, 80, 1.6); // power gathers around the winner
   if (t > e.blow + 24 && clock % 5 === 0 && !u.hidden) { on.smoke(1, "#1a1210", 30); on.embers(1, 80, 0.8); } // and the loser smolders
 }
+
+// What a body is like inside: [color, light of its own, color of the drops]
+const FLESH = ["#6e0c0a", "#000000", "#8f120c"], INSIDE = { 2: ["#b03408", "#ff5a10", "#ff8a35"], 12: ["#15161c", "#9aa4c8", "#e8ecff"], 13: ["#2fae55", "#0c5a26", "#4dff8a"] };
+
+
+function cutApart(u, cut, dir, glowing) {
+  const [inside, light, drops] = INSIDE[u.char] || FLESH, power = cut.power ?? 1, own = u.body.d, lines = cut.lines(own);
+  u.drops = drops; u.life = 0;
+  const high = clamp(1 - u.sy / -260, 0.35, 1); // already up in the air: not much further, or nobody would see them
+  u.body.cutUp(lines.map(q => ({ ...q, vx: dir * (q.out || 0) * 0.7 * power, vy: (q.up || 0) * 0.72 * high * power, vz: (q.near || 0) * power, spin: -dir * (q.turn || 0) * power, wait: q.wait || 0 })), inside, light);
+  for (const q of u.body.pieces) spray(q.c.x, -q.c.y, 14, 9, drops);
+  audio.play("crunch", { volume: 1.4, to: audio.fight }); audio.play("blade", { volume: 1, to: audio.fight });
+}
+function spray(x, y, n, speed, color) { for (let i = 0; i < n * (calm ? 0.4 : 1); i++) addBit("ink", x + rand(-8, 8), Math.min(-2, y + rand(-8, 8)), rand(-speed, speed), rand(-speed, speed * 0.3), rand(24, 46), rand(1.4, 4.6), i % 3 ? color : "#5a0806"); }
+function fly(u, dt, glowing) {
+  u.life += dt;
+  u.body.movePieces(Math.min(dt, 3), (x, hard) => { audio.play("land", { volume: Math.min(1, hard * 0.09), to: audio.fight }); dustAt(x, hard); spray(x, -6, Math.min(12, hard * 1.5), 5, u.drops); });
+  if (u.life < 90 && clock % 2 === 0) for (const q of u.body.pieces) if (q.vy !== 0 && !(q.wait > 0) && q.bones[0] < 17) spray(q.c.x + q.x, -(q.c.y + q.y), 2, 2.4, u.drops);
+}
+const dustAt = (x, hard) => dust(x, Math.min(8, Math.round(hard)), 4);
 
 function paintFinisher(s) {
   const w = s.winner, f = s.f[w], o = s.f[1 - w], e = FINISHERS[f.char], v = views[w], u = views[1 - w]; if (!v.joints || !u.joints) return;
